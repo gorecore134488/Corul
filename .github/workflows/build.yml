@@ -10,7 +10,7 @@ jobs:
       - name: Download and unzip project
         run: |
           pip install gdown
-          gdown "1iwIm6edn8Fp9PiEMBz3HiEBj4l2fhUEm" -O project.zip
+          gdown "11zIafpxJVIRdixkJ0gMxtPoGf9Hk9vFd" -O project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
@@ -26,3 +26,4 @@ jobs:
         with:
           name: Carl-Mobile-0.6-APK
           path: "**/*.apk"
+
