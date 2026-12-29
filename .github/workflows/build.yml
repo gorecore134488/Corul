@@ -14,9 +14,12 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
-      - uses: android-actions/setup-android@v3
-      - run: chmod +x gradlew || true
-      - run: ./gradlew assembleDebug
+      - name: Build APK
+        run: |
+          GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
+          chmod +x "$GRADLEW_PATH"
+          cd $(dirname "$GRADLEW_PATH")
+          ./gradlew assembleDebug
       - uses: actions/upload-artifact@v4
         with:
           name: My-Project-Carl-APK
