@@ -10,7 +10,7 @@ jobs:
       - name: Download and unzip project
         run: |
           pip install gdown
-          gdown "1y9eujRgMPU004P-4HRgK0QYxk2AVYgns" -O project.zip
+          gdown "1iwIm6edn8Fp9PiEMBz3HiEBj4l2fhUEm" -O project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
@@ -24,5 +24,5 @@ jobs:
           ./gradlew assembleDebug --no-daemon
       - uses: actions/upload-artifact@v4
         with:
-          name: Carl-Mobile-New-APK
+          name: Carl-Mobile-0.6-APK
           path: "**/*.apk"
