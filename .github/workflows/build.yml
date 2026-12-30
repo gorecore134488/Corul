@@ -1,76 +1,27 @@
-name: Build DirectGames-CARL APK
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ main, master ]
-
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-
+    env:
+      GRADLE_OPTS: "-Xmx6g -Dorg.gradle.jvmargs=-Xmx6g"
     steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Set up JDK 21
-        uses: actions/setup-java@v4
+      - uses: actions/checkout@v4
+      - name: Download and unzip project
+        run: |
+          curl -L "https://pixeldrain.com" -o project.zip
+          7z x project.zip -y
+      - uses: actions/setup-java@v4
         with:
-          java-version: '21'
+          java-version: '17'
           distribution: 'temurin'
-
-      - name: Set up Rust for Android
-        uses: dtolnay/rust-toolchain@stable
-        with:
-          targets: aarch64-linux-android,armv7-linux-androideabi,x86_64-linux-android
-
-      - name: Set up Modern Gradle 8.13
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.13'
-
-      - name: Download and extract DirectGames-CARL from Pixeldrain
+      - name: Build APK
         run: |
-          mkdir -p workspace
-          BASE_URL="https://pixeldrain.com"
-          PATH_API="/api/file/"
-          FILE_ID="yskLkkLh"
-          curl -L -f -A "Mozilla/5.0" "${BASE_URL}${PATH_API}${FILE_ID}" -o archive.zip
-          unzip -q archive.zip -d workspace
-          rm archive.zip
-
-      - name: Build DirectGames APK
-        run: |
-          mkdir -p output
-          
-          # Автоматически находим папку с settings.gradle или settings.gradle.kts (независимо от имени папки внутри архива)
-          ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
-          DIR=$(dirname "$ROOT_SETTINGS")
-          echo "Найдена папка проекта: $DIR"
-          cd "$DIR"
-
-          export ANDROID_HOME=/usr/local/lib/android/sdk
-          export ANDROID_NDK_HOME=$(find "$ANDROID_HOME/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
-          echo "sdk.dir=$ANDROID_HOME" > local.properties
-          echo "ndk.dir=$ANDROID_NDK_HOME" >> local.properties
-
-          # Устанавливаем cargo-ndk для компиляции нативных библиотек из папки native (если она есть)
-          if [ -d "native" ]; then
-            cargo install cargo-ndk || true
-            cd native
-            cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release || true
-            cd ..
-          fi
-
-          # Собираем APK современным Gradle 8.13
-          gradle :app:assembleDebug --no-daemon
-
-          find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
-          ls -lh "$GITHUB_WORKSPACE/output/"
-
-      - name: Upload Ready APK
-        uses: actions/upload-artifact@v4
+          GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
+          chmod +x "$GRADLEW_PATH"
+          cd $(dirname "$GRADLEW_PATH")
+          ./gradlew assembleDebug --no-daemon
+      - uses: actions/upload-artifact@v4
         with:
-          name: DirectGames-CARL-APK
-          path: output/*.apk
-          if-no-files-found: error
+          name: Carl-Mobile-0.6-APK
+          path: "**/*.apk"
