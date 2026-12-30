@@ -33,6 +33,12 @@ jobs:
           test -f DirectGames-0.8.3/app/src/main/assets/carl/CARL-pc.zip
           test -f DirectGames-0.8.3/app/src/main/jniLibs/arm64-v8a/libdgscreen.so
 
+      - name: Fix duplicate val opti in CarlBoot.kt
+        run: |
+          FILE="DirectGames-0.8.3/app/src/main/java/com/directgames/ui/CarlBoot.kt"
+          sed -i '118s/\bval opti\b/opti/' "$FILE"
+          sed -n '105,125p' "$FILE"
+
       - name: Build APK
         working-directory: DirectGames-0.8.3
         run: gradle :app:assembleRelease --no-daemon
