@@ -33,7 +33,6 @@ jobs:
         run: |
           mkdir -p output
           
-          # Ищем корневой проект по settings.gradle или settings.gradle.kts
           ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           if [ -n "$ROOT_SETTINGS" ]; then
             DIR=$(dirname "$ROOT_SETTINGS")
@@ -45,12 +44,16 @@ jobs:
           echo "Корневая папка проекта: $DIR"
           cd "$DIR"
 
+          # Прописываем путь к предустановленному Android SDK
+          export ANDROID_HOME=/usr/local/lib/android/sdk
+          echo "sdk.dir=$ANDROID_HOME" > local.properties
+
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon --stacktrace
+            ./gradlew assembleDebug --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
           else
             sudo apt-get update && sudo apt-get install -y gradle
-            gradle assembleDebug --no-daemon --stacktrace
+            gradle assembleDebug --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
           fi
 
           find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
