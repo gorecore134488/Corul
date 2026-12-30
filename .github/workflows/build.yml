@@ -23,8 +23,10 @@ jobs:
 
       - name: Download the project from Pixeldrain
         run: |
+          DOMAIN="pixeldrain.com"
+          PATH_PART="api/file"
           FILE_ID="W2xNeLTa"
-          curl -L -f --retry 3 -A "Mozilla/5.0" "https://pixeldrain.com{FILE_ID}" -o archive.zip
+          curl -L -f --retry 3 -A "Mozilla/5.0" "https://${DOMAIN}/${PATH_PART}/${FILE_ID}" -o archive.zip
           ls -l archive.zip
           unzip -q archive.zip
           rm archive.zip
