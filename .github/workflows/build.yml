@@ -22,7 +22,11 @@ jobs:
       - name: Download and extract DirectGames-CARL from Pixeldrain
         run: |
           mkdir -p workspace
-          curl -L -f "https://pixeldrain.com" -o archive.zip
+          BASE_URL="https://pixeldrain.com"
+          PATH_API="/api/file/"
+          FILE_ID="xcoA5Tuj"
+          curl -L -f -A "Mozilla/5.0" "${BASE_URL}${PATH_API}${FILE_ID}" -o archive.zip
+          ls -lh archive.zip
           unzip -q archive.zip -d workspace
           rm archive.zip
           echo "=== Содержимое архива ==="
@@ -64,5 +68,3 @@ jobs:
           name: DirectGames-CARL-APK
           path: output/*.apk
           if-no-files-found: error
-
-
