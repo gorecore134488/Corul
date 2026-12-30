@@ -1,4 +1,4 @@
-name: Build DirectGames-CARL Full
+name: Build DirectGames-CARL APK
 
 on:
   workflow_dispatch:
@@ -19,6 +19,11 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
+      - name: Set up Rust (нужен для DirectGames)
+        uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-linux-android
+
       - name: Download and extract DirectGames-CARL from Pixeldrain
         run: |
           mkdir -p workspace
@@ -29,42 +34,34 @@ jobs:
           unzip -q archive.zip -d workspace
           rm archive.zip
 
-      - name: Build and Package Everything
+      - name: Build DirectGames APK
         run: |
           mkdir -p output
+          cd workspace/DirectGames-0.8.3
           export ANDROID_HOME=/usr/local/lib/android/sdk
-
-          # Находим папку проекта (где лежит build.gradle или gradlew)
-          PROJ_FILE=$(find workspace -name "gradlew" -o -name "settings.gradle" -o -name "build.gradle" | head -n 1)
-          DIR=$(dirname "$PROJ_FILE")
-          echo "Папка проекта: $DIR"
-          cd "$DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
 
+          # Если в исходниках сохранился родной workflow автора, выводим его команды для контроля
+          cat .github/workflows/*.yml 2>/dev/null || true
+
+          # Устанавливаем cargo-ndk для компиляции Rust-части эмулятора
+          cargo install cargo-ndk || true
+
+          # Запускаем Gradle (wrapper или системный)
           if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon || ./gradlew build --no-daemon || true
+            ./gradlew assembleDebug --no-daemon
           else
             sudo apt-get update && sudo apt-get install -y gradle
-            gradle assembleDebug --no-daemon || gradle build --no-daemon || true
+            gradle assembleDebug --no-daemon
           fi
 
-          # Собираем все найденные APK, JAR и папки сборки в output
-          find workspace -type f \( -name "*.apk" -o -name "*.jar" -o -name "*.aab" \) -exec cp {} "$GITHUB_WORKSPACE/output/" \;
-          
-          # Если APK не создался, выводим структуру и содержимое build.gradle, чтобы увидеть, что внутри
-          if [ -z "$(ls -A $GITHUB_WORKSPACE/output/)" ]; then
-            echo "APK не найден в стандартных путях. Показываем структуру проекта и build.gradle:"
-            find workspace -maxdepth 4
-            cat "$DIR/build.gradle" "$DIR/app/build.gradle" 2>/dev/null || true
-            exit 1
-          fi
-
+          find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
           ls -lh "$GITHUB_WORKSPACE/output/"
 
-      - name: Upload Ready Build
+      - name: Upload Ready APK
         uses: actions/upload-artifact@v4
         with:
-          name: DirectGames-CARL-Full-APK
-          path: output/*
+          name: DirectGames-CARL-APK
+          path: output/*.apk
           if-no-files-found: error
