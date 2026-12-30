@@ -1,28 +1,31 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: carl
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
 jobs:
-  build:
-    runs-on: ubuntu-latest
+  apk:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
     env:
-      FILE_ID: "1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb"
-      GRADLE_OPTS: "-Xmx6g -Dorg.gradle.jvmargs=-Xmx6g"
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
     steps:
-      - uses: actions/checkout@v4
-      - name: Download and unzip project
+      - name: Project from the release
         run: |
-          curl -L "https://google.com{FILE_ID}&export=download&confirm=t" -o project.zip
-          7z x project.zip -y
+          gh release download carl -p 'DirectGames-CARL*.zip' -O project.zip
+          unzip -q project.zip
+          rm project.zip
       - uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: 'temurin'
-      - name: Build APK
+        with: { distribution: temurin, java-version: '17' }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: '8.14.3' }
+      - name: Build
+        working-directory: DirectGames-0.8.3
+        run: gradle assembleRelease
+      - name: APK into the release
         run: |
-          GRADLEW_PATH=$(find . -name "gradlew" | head -n 1)
-          chmod +x "$GRADLEW_PATH"
-          cd $(dirname "$GRADLEW_PATH")
-          ./gradlew assembleDebug --no-daemon
-      - uses: actions/upload-artifact@v4
-        with:
-          name: Carl-Mobile-0.6-APK
-          path: "**/*.apk"
+          cp DirectGames-0.8.3/app/build/outputs/apk/release/*.apk Carl-mobile.apk
+          gh release upload carl Carl-mobile.apk --clobber
