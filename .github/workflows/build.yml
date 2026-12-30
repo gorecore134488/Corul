@@ -1,47 +1,52 @@
-name: Build DirectGames-CARL APK
+name: Build Android APK
 
 on:
-  workflow_dispatch:
   push:
-    branches: [ main, master ]
+    branches: [main]
+  workflow_dispatch:
+
+# Personal-лицензия: только одна сборка одновременно
+concurrency:
+  group: unity-license
+  cancel-in-progress: false
 
 jobs:
   build:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
-        with:
-          java-version: '17'
-          distribution: temurin
+      - uses: actions/checkout@v4
 
-      - name: Set up Gradle 8.14.3
-        uses: gradle/actions/setup-gradle@v4
-        with:
-          gradle-version: '8.14.3'
-
-      - name: Download the project from Pixeldrain
+      - name: Unpack game.zip
         run: |
-          DOMAIN="pixeldrain.com"
-          PATH_PART="api/file"
-          FILE_ID="8ov2L6xe"
-          curl -L -f --retry 3 -A "Mozilla/5.0" "https://${DOMAIN}/${PATH_PART}/${FILE_ID}" -o archive.zip
-          unzip -q archive.zip
-          rm archive.zip
-          PROJECT_DIR=$(dirname "$(find . -maxdepth 3 -name "build.gradle*" -path "*/app/*" | head -n 1)" | sed 's|/app$||; s|^\./||')
-          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
-          echo "Found project directory: $PROJECT_DIR"
-          ls -la "$PROJECT_DIR"
+          curl -fL --retry 3 -o game.zip "https://pixeldrain.com/api/file/h46BULRa"
+          unzip -tq game.zip
+          rm -rf Assets Packages ProjectSettings
+          unzip -o game.zip
 
-      - name: Build APK
-        working-directory: ${{ env.PROJECT_DIR }}
-        run: gradle :app:assembleRelease --no-daemon
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
 
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: actions/cache@v4
         with:
-          name: Carl-mobile
-          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
-          compression-level: 0
+          path: Library
+          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/**') }}
+          restore-keys: Library-Android-
+
+      - uses: game-ci/unity-builder@v6
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+        with:
+          unityVersion: 2022.3.62f3
+          targetPlatform: Android
+          buildName: Sandbox
+          buildMethod: SceneBuilder.Build
+          versioning: None
+          allowDirtyBuild: true
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Sandbox-APK
+          path: build/**/*.apk
           if-no-files-found: error
