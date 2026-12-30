@@ -35,15 +35,16 @@ jobs:
           ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           DIR=$(dirname "$ROOT_SETTINGS")
           cd "$DIR"
-          if [ -f "./gradlew" ]; then
-            chmod +x gradlew
-            ./gradlew build -x test --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
-          else
-            sudo apt-get update && sudo apt-get install -y gradle
-            gradle build -x test --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
+          sudo apt-get update && sudo apt-get install -y gradle
+          if ! gradle build --no-daemon > build.log 2>&1; then
+            tail -n 25 build.log
+            echo "=== Содержимое build.gradle ==="
+            cat build.gradle build.gradle.kts 2>/dev/null || true
+            echo "=== Доступные задачи ==="
+            gradle tasks --all --no-daemon | grep -E "assemble|build|jar|apk|dist|package" || true
+            exit 1
           fi
-          find . -path "*/build/libs/*" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
-          find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+          find . -type f \( -name "*.apk" -o -name "*.jar" -o -name "*.zip" \) -exec cp {} "$GITHUB_WORKSPACE/output/" \;
           ls -lh "$GITHUB_WORKSPACE/output/"
 
       - name: Upload Build Output
