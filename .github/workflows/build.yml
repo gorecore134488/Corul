@@ -32,47 +32,29 @@ jobs:
       - name: Build Emulator + Unity APK
         run: |
           mkdir -p output
-          echo "=== Поиск ключевых файлов проекта ==="
-          find workspace -maxdepth 4 -not -path '*/.*'
-
-          # 1. Ищем gradlew на любой глубине
-          GRADLEW=$(find workspace -name "gradlew" | head -n 1)
-          if [ -n "$GRADLEW" ]; then
+          
+          # Ищем корневой проект по settings.gradle или settings.gradle.kts
+          ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
+          if [ -n "$ROOT_SETTINGS" ]; then
+            DIR=$(dirname "$ROOT_SETTINGS")
+          else
+            GRADLEW=$(find workspace -name "gradlew" | head -n 1)
             DIR=$(dirname "$GRADLEW")
-            echo "Найден gradlew в $DIR"
-            cd "$DIR"
+          fi
+
+          echo "Корневая папка проекта: $DIR"
+          cd "$DIR"
+
+          if [ -f "./gradlew" ]; then
             chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon
-            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
-            exit 0
-          fi
-
-          # 2. Ищем build.gradle без gradlew
-          BGRADLE=$(find workspace -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)
-          if [ -n "$BGRADLE" ]; then
-            DIR=$(dirname "$BGRADLE")
-            echo "Найден build.gradle в $DIR"
+            ./gradlew assembleDebug --no-daemon --stacktrace
+          else
             sudo apt-get update && sudo apt-get install -y gradle
-            cd "$DIR"
-            gradle assembleDebug --no-daemon
-            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
-            exit 0
+            gradle assembleDebug --no-daemon --stacktrace
           fi
 
-          # 3. Ищем кастомный скрипт сборки (.sh)
-          SH_SCRIPT=$(find workspace -maxdepth 3 -name "*build*.sh" | head -n 1)
-          if [ -n "$SH_SCRIPT" ]; then
-            DIR=$(dirname "$SH_SCRIPT")
-            echo "Найден скрипт сборки $SH_SCRIPT"
-            cd "$DIR"
-            chmod +x "$(basename "$SH_SCRIPT")"
-            ./"$(basename "$SH_SCRIPT")"
-            find workspace -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
-            exit 0
-          fi
-
-          echo "ОШИБКА: Автосборка не нашла сборочный скрипт. Посмотрите список папок выше."
-          exit 1
+          find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+          ls -lh "$GITHUB_WORKSPACE/output/"
 
       - name: Upload Ready APK
         uses: actions/upload-artifact@v4
