@@ -4,13 +4,13 @@ jobs:
   build:
     runs-on: ubuntu-latest
     env:
+      FILE_ID: "1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb"
       GRADLE_OPTS: "-Xmx6g -Dorg.gradle.jvmargs=-Xmx6g"
     steps:
       - uses: actions/checkout@v4
       - name: Download and unzip project
         run: |
-          pip install -U gdown
-          gdown 1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb -O project.zip
+          curl -L "https://google.com{FILE_ID}&export=download&confirm=t" -o project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
