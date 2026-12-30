@@ -27,20 +27,21 @@ jobs:
           PATH_PART="api/file"
           FILE_ID="wKdezuxQ"
           curl -L -f --retry 3 -A "Mozilla/5.0" "https://${DOMAIN}/${PATH_PART}/${FILE_ID}" -o archive.zip
-          ls -l archive.zip
           unzip -q archive.zip
           rm archive.zip
-          test -f DirectGames-0.8.3/app/src/main/assets/carl/CARL-pc.zip
-          test -f DirectGames-0.8.3/app/src/main/jniLibs/arm64-v8a/libdgscreen.so
+          PROJECT_DIR=$(dirname "$(find . -maxdepth 3 -name "build.gradle*" -path "*/app/*" | head -n 1)" | sed 's|/app$||; s|^\./||')
+          echo "PROJECT_DIR=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Found project directory: $PROJECT_DIR"
+          ls -la "$PROJECT_DIR"
 
       - name: Build APK
-        working-directory: DirectGames-0.8.3
+        working-directory: ${{ env.PROJECT_DIR }}
         run: gradle :app:assembleRelease --no-daemon
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
           name: Carl-mobile
-          path: DirectGames-0.8.3/app/build/outputs/apk/release/*.apk
+          path: ${{ env.PROJECT_DIR }}/app/build/outputs/apk/release/*.apk
           compression-level: 0
           if-no-files-found: error
