@@ -1,15 +1,19 @@
 name: Build APK
 on: [push, workflow_dispatch]
+
+env:
+  FILE_ID: "1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb"
+  GRADLE_OPTS: "-Xmx6g -Dorg.gradle.jvmargs=-Xmx6g"
+
 jobs:
   build:
     runs-on: ubuntu-latest
-    env:
-      GRADLE_OPTS: "-Xmx6g -Dorg.gradle.jvmargs=-Xmx6g"
     steps:
       - uses: actions/checkout@v4
       - name: Download and unzip project
         run: |
-          curl -L "https://drive.google.com/file/d/1JNd43_lddeMRLWhf2OeCGE49HZ3tZwg1/view?usp=drivesdk" -o project.zip
+          curl -c /tmp/cookies "https://google.com{FILE_ID}" > /tmp/intermezzo.html
+          curl -L -b /tmp/cookies "https://google.com(sed -rn 's/.*confirm=([0-9A-Za-z_]+).*/\1/p' /tmp/intermezzo.html)&id=${FILE_ID}" -o project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
