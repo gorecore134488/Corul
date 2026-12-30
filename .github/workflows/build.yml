@@ -19,7 +19,7 @@ jobs:
 
       - name: Unpack game.zip
         run: |
-          curl -fL --retry 3 -o game.zip "https://pixeldrain.com/api/file/h46BULRa"
+          curl -fL --retry 3 -o game.zip "https://pixeldrain.com/api/file/FgpnagDv"
           unzip -tq game.zip
           rm -rf Assets Packages ProjectSettings
           unzip -o game.zip
