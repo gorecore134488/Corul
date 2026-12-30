@@ -25,7 +25,7 @@ jobs:
         run: |
           DOMAIN="pixeldrain.com"
           PATH_PART="api/file"
-          FILE_ID="wKdezuxQ"
+          FILE_ID="sqDq3GYx"
           curl -L -f --retry 3 -A "Mozilla/5.0" "https://${DOMAIN}/${PATH_PART}/${FILE_ID}" -o archive.zip
           unzip -q archive.zip
           rm archive.zip
