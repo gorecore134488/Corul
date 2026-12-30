@@ -1,31 +1,69 @@
-name: carl
+name: Build DirectGames-CARL APK
+
 on:
   workflow_dispatch:
-
-permissions:
-  contents: write
+  push:
+    branches: [ main, master ]
 
 jobs:
-  apk:
-    runs-on: ubuntu-24.04
-    timeout-minutes: 45
-    env:
-      GH_TOKEN: ${{ github.token }}
-      GH_REPO: ${{ github.repository }}
+  build:
+    runs-on: ubuntu-latest
+
     steps:
-      - name: Project from the release
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Android SDK
+        uses: android-actions/setup-android@v3
+
+      - name: Download and extract DirectGames-CARL from Pixeldrain
         run: |
-          gh release download carl -p 'DirectGames-CARL*.zip' -O project.zip
-          unzip -q project.zip
-          rm project.zip
-      - uses: actions/setup-java@v4
-        with: { distribution: temurin, java-version: '17' }
-      - uses: gradle/actions/setup-gradle@v4
-        with: { gradle-version: '8.14.3' }
-      - name: Build
-        working-directory: DirectGames-0.8.3
-        run: gradle assembleRelease
-      - name: APK into the release
+          mkdir -p workspace
+          curl -L -f "https://pixeldrain.com" -o archive.zip
+          unzip -q archive.zip -d workspace
+          rm archive.zip
+          echo "=== Содержимое архива ==="
+          find workspace -maxdepth 3
+
+      - name: Build APK (Auto-detect Gradle or Apktool)
         run: |
-          cp DirectGames-0.8.3/app/build/outputs/apk/release/*.apk Carl-mobile.apk
-          gh release upload carl Carl-mobile.apk --clobber
+          mkdir -p output
+          
+          # Вариант 1: Если внутри исходный проект с Gradle (build.gradle)
+          GRADLE_DIR=$(find workspace -name "build.gradle" -o -name "build.gradle.kts" | head -n 1 | xargs dirname 2>/dev/null || true)
+          if [ -n "$GRADLE_DIR" ] && [ -f "$GRADLE_DIR/gradlew" ]; then
+            echo "Найден Gradle проект в $GRADLE_DIR"
+            cd "$GRADLE_DIR"
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon
+            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL-debug.apk" \;
+            exit 0
+          fi
+
+          # Вариант 2: Если внутри распакованный APK (есть apktool.yml)
+          APKTOOL_DIR=$(find workspace -name "apktool.yml" | head -n 1 | xargs dirname 2>/dev/null || true)
+          if [ -n "$APKTOOL_DIR" ]; then
+            echo "Найден проект apktool в $APKTOOL_DIR"
+            sudo apt-get update && sudo apt-get install -y apktool zipalign apksigner
+            apktool b "$APKTOOL_DIR" -o unsigned.apk
+            zipalign -p -f -v 4 unsigned.apk aligned.apk
+            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
+            apksigner sign --ks debug.keystore --ks-pass pass:android --out "$GITHUB_WORKSPACE/output/DirectGames-CARL-signed.apk" aligned.apk
+            exit 0
+          fi
+
+          echo "ОШИБКА: Не найдены ни gradlew, ни apktool.yml. Проверьте список файлов выше."
+          exit 1
+
+      - name: Upload Ready APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: DirectGames-CARL-APK
+          path: output/*.apk
+          if-no-files-found: error
