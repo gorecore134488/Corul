@@ -19,9 +19,6 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Android SDK
-        uses: android-actions/setup-android@v3
-
       - name: Download and extract DirectGames-CARL from Pixeldrain
         run: |
           mkdir -p workspace
@@ -67,3 +64,5 @@ jobs:
           name: DirectGames-CARL-APK
           path: output/*.apk
           if-no-files-found: error
+
+
