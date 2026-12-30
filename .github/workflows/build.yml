@@ -23,7 +23,7 @@ jobs:
 
       - name: Download the project from Pixeldrain
         run: |
-          curl -L -f --retry 3 -A "Mozilla/5.0" "https://pixeldrain.com/api/file/yxCzKMv8" -o archive.zip
+          curl -L -f --retry 3 -A "Mozilla/5.0" "https://pixeldrain.com" -o archive.zip
           ls -l archive.zip
           unzip -q archive.zip
           rm archive.zip
