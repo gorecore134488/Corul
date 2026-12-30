@@ -35,8 +35,13 @@ jobs:
           ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
           DIR=$(dirname "$ROOT_SETTINGS")
           cd "$DIR"
-          chmod +x gradlew
-          ./gradlew build -x test --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew build -x test --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
+          else
+            sudo apt-get update && sudo apt-get install -y gradle
+            gradle build -x test --no-daemon > build.log 2>&1 || (tail -n 35 build.log && exit 1)
+          fi
           find . -path "*/build/libs/*" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
           find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
           ls -lh "$GITHUB_WORKSPACE/output/"
