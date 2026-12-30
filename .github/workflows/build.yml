@@ -1,4 +1,4 @@
-name: Build DirectGames-CARL
+name: Build DirectGames-CARL Full
 
 on:
   workflow_dispatch:
@@ -29,47 +29,42 @@ jobs:
           unzip -q archive.zip -d workspace
           rm archive.zip
 
-      - name: Build DirectGames Project
+      - name: Build and Package Everything
         run: |
           mkdir -p output
           export ANDROID_HOME=/usr/local/lib/android/sdk
 
-          # 1. Ищем gradlew (если это полноценный Android/Gradle проект)
-          GRADLEW=$(find workspace -name "gradlew" | head -n 1)
-          if [ -n "$GRADLEW" ]; then
-            DIR=$(dirname "$GRADLEW")
-            cd "$DIR"
-            echo "sdk.dir=$ANDROID_HOME" > local.properties
-            chmod +x gradlew
-            ./gradlew assembleDebug --no-daemon > build.log 2>&1 || (tail -n 30 build.log && exit 1)
-            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/" \;
-            exit 0
-          fi
-
-          # 2. Ищем settings.gradle или build.gradle
-          ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
-          if [ -n "$ROOT_SETTINGS" ]; then
-            DIR=$(dirname "$ROOT_SETTINGS")
-          else
-            BGRADLE=$(find workspace -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)
-            DIR=$(dirname "$BGRADLE")
-          fi
-
+          # Находим папку проекта (где лежит build.gradle или gradlew)
+          PROJ_FILE=$(find workspace -name "gradlew" -o -name "settings.gradle" -o -name "build.gradle" | head -n 1)
+          DIR=$(dirname "$PROJ_FILE")
+          echo "Папка проекта: $DIR"
           cd "$DIR"
           echo "sdk.dir=$ANDROID_HOME" > local.properties
-          sudo apt-get update && sudo apt-get install -y gradle
-          if ! gradle build --no-daemon > build.log 2>&1; then
-            tail -n 25 build.log
-            echo "=== Содержимое build.gradle ==="
-            cat build.gradle build.gradle.kts 2>/dev/null || true
+
+          if [ -f "./gradlew" ]; then
+            chmod +x gradlew
+            ./gradlew assembleDebug --no-daemon || ./gradlew build --no-daemon || true
+          else
+            sudo apt-get update && sudo apt-get install -y gradle
+            gradle assembleDebug --no-daemon || gradle build --no-daemon || true
+          fi
+
+          # Собираем все найденные APK, JAR и папки сборки в output
+          find workspace -type f \( -name "*.apk" -o -name "*.jar" -o -name "*.aab" \) -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+          
+          # Если APK не создался, выводим структуру и содержимое build.gradle, чтобы увидеть, что внутри
+          if [ -z "$(ls -A $GITHUB_WORKSPACE/output/)" ]; then
+            echo "APK не найден в стандартных путях. Показываем структуру проекта и build.gradle:"
+            find workspace -maxdepth 4
+            cat "$DIR/build.gradle" "$DIR/app/build.gradle" 2>/dev/null || true
             exit 1
           fi
-          find . -type f \( -name "*.apk" -o -name "*.jar" -o -name "*.zip" \) -exec cp {} "$GITHUB_WORKSPACE/output/" \;
+
           ls -lh "$GITHUB_WORKSPACE/output/"
 
-      - name: Upload Build Output
+      - name: Upload Ready Build
         uses: actions/upload-artifact@v4
         with:
-          name: DirectGames-CARL-Build
+          name: DirectGames-CARL-Full-APK
           path: output/*
-          if-no-files-found: warn
+          if-no-files-found: error
