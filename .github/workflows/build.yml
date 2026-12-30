@@ -25,18 +25,13 @@ jobs:
         run: |
           DOMAIN="pixeldrain.com"
           PATH_PART="api/file"
-          FILE_ID="W2xNeLTa"
+          FILE_ID="wKdezuxQ"
           curl -L -f --retry 3 -A "Mozilla/5.0" "https://${DOMAIN}/${PATH_PART}/${FILE_ID}" -o archive.zip
           ls -l archive.zip
           unzip -q archive.zip
           rm archive.zip
           test -f DirectGames-0.8.3/app/src/main/assets/carl/CARL-pc.zip
           test -f DirectGames-0.8.3/app/src/main/jniLibs/arm64-v8a/libdgscreen.so
-
-      - name: Fix duplicate val opti in CarlBoot.kt
-        run: |
-          FILE="DirectGames-0.8.3/app/src/main/java/com/directgames/ui/CarlBoot.kt"
-          sed -i '109s/\bval opti\b/var opti/; 118s/\bval opti\b/opti/' "$FILE"
 
       - name: Build APK
         working-directory: DirectGames-0.8.3
