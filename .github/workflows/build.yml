@@ -10,7 +10,7 @@ jobs:
       - name: Download and unzip project
         run: |
           pip install -U gdown
-          gdown "https://google.com" -O project.zip
+          gdown 1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb -O project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
