@@ -26,40 +26,52 @@ jobs:
           PATH_API="/api/file/"
           FILE_ID="xcoA5Tuj"
           curl -L -f -A "Mozilla/5.0" "${BASE_URL}${PATH_API}${FILE_ID}" -o archive.zip
-          ls -lh archive.zip
           unzip -q archive.zip -d workspace
           rm archive.zip
-          echo "=== Содержимое архива ==="
-          find workspace -maxdepth 3
 
-      - name: Build APK (Auto-detect Gradle or Apktool)
+      - name: Build Emulator + Unity APK
         run: |
           mkdir -p output
-          
-          # Вариант 1: Если внутри исходный проект с Gradle (build.gradle)
-          GRADLE_DIR=$(find workspace -name "build.gradle" -o -name "build.gradle.kts" | head -n 1 | xargs dirname 2>/dev/null || true)
-          if [ -n "$GRADLE_DIR" ] && [ -f "$GRADLE_DIR/gradlew" ]; then
-            echo "Найден Gradle проект в $GRADLE_DIR"
-            cd "$GRADLE_DIR"
+          echo "=== Поиск ключевых файлов проекта ==="
+          find workspace -maxdepth 4 -not -path '*/.*'
+
+          # 1. Ищем gradlew на любой глубине
+          GRADLEW=$(find workspace -name "gradlew" | head -n 1)
+          if [ -n "$GRADLEW" ]; then
+            DIR=$(dirname "$GRADLEW")
+            echo "Найден gradlew в $DIR"
+            cd "$DIR"
             chmod +x gradlew
             ./gradlew assembleDebug --no-daemon
-            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL-debug.apk" \;
+            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
             exit 0
           fi
 
-          # Вариант 2: Если внутри распакованный APK (есть apktool.yml)
-          APKTOOL_DIR=$(find workspace -name "apktool.yml" | head -n 1 | xargs dirname 2>/dev/null || true)
-          if [ -n "$APKTOOL_DIR" ]; then
-            echo "Найден проект apktool в $APKTOOL_DIR"
-            sudo apt-get update && sudo apt-get install -y apktool zipalign apksigner
-            apktool b "$APKTOOL_DIR" -o unsigned.apk
-            zipalign -p -f -v 4 unsigned.apk aligned.apk
-            keytool -genkey -v -keystore debug.keystore -storepass android -alias androiddebugkey -keypass android -keyalg RSA -keysize 2048 -validity 10000 -dname "CN=Android Debug,O=Android,C=US"
-            apksigner sign --ks debug.keystore --ks-pass pass:android --out "$GITHUB_WORKSPACE/output/DirectGames-CARL-signed.apk" aligned.apk
+          # 2. Ищем build.gradle без gradlew
+          BGRADLE=$(find workspace -name "build.gradle" -o -name "build.gradle.kts" | head -n 1)
+          if [ -n "$BGRADLE" ]; then
+            DIR=$(dirname "$BGRADLE")
+            echo "Найден build.gradle в $DIR"
+            sudo apt-get update && sudo apt-get install -y gradle
+            cd "$DIR"
+            gradle assembleDebug --no-daemon
+            find . -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
             exit 0
           fi
 
-          echo "ОШИБКА: Не найдены ни gradlew, ни apktool.yml. Проверьте список файлов выше."
+          # 3. Ищем кастомный скрипт сборки (.sh)
+          SH_SCRIPT=$(find workspace -maxdepth 3 -name "*build*.sh" | head -n 1)
+          if [ -n "$SH_SCRIPT" ]; then
+            DIR=$(dirname "$SH_SCRIPT")
+            echo "Найден скрипт сборки $SH_SCRIPT"
+            cd "$DIR"
+            chmod +x "$(basename "$SH_SCRIPT")"
+            ./"$(basename "$SH_SCRIPT")"
+            find workspace -name "*.apk" -exec cp {} "$GITHUB_WORKSPACE/output/DirectGames-CARL.apk" \;
+            exit 0
+          fi
+
+          echo "ОШИБКА: Автосборка не нашла сборочный скрипт. Посмотрите список папок выше."
           exit 1
 
       - name: Upload Ready APK
