@@ -9,8 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and unzip project
         run: |
-          pip install gdown
-          gdown "1JNd43_lddeMRLWhf2OeCGE49HZ3tZwg1" -O project.zip
+          curl -L "ВАША_ССЫЛКА_ИЗ_GITHUB_RELEASES" -o project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
