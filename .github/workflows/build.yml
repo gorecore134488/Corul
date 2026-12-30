@@ -9,7 +9,7 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and unzip project
         run: |
-          curl -L "ВАША_ССЫЛКА_ИЗ_GITHUB_RELEASES" -o project.zip
+          curl -L "https://drive.google.com/file/d/1JNd43_lddeMRLWhf2OeCGE49HZ3tZwg1/view?usp=drivesdk" -o project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
