@@ -34,7 +34,7 @@ jobs:
           mkdir -p workspace
           BASE_URL="https://pixeldrain.com"
           PATH_API="/api/file/"
-          FILE_ID="HiC8LvHD"
+          FILE_ID="yskLkkLh"
           curl -L -f -A "Mozilla/5.0" "${BASE_URL}${PATH_API}${FILE_ID}" -o archive.zip
           unzip -q archive.zip -d workspace
           rm archive.zip
@@ -42,17 +42,21 @@ jobs:
       - name: Build DirectGames APK
         run: |
           mkdir -p output
-          cd workspace/DirectGames-0.8.3
+          
+          # Автоматически находим папку с settings.gradle или settings.gradle.kts (независимо от имени папки внутри архива)
+          ROOT_SETTINGS=$(find workspace -name "settings.gradle" -o -name "settings.gradle.kts" | head -n 1)
+          DIR=$(dirname "$ROOT_SETTINGS")
+          echo "Найдена папка проекта: $DIR"
+          cd "$DIR"
+
           export ANDROID_HOME=/usr/local/lib/android/sdk
           export ANDROID_NDK_HOME=$(find "$ANDROID_HOME/ndk" -maxdepth 1 -mindepth 1 | sort -V | tail -n 1)
           echo "sdk.dir=$ANDROID_HOME" > local.properties
           echo "ndk.dir=$ANDROID_NDK_HOME" >> local.properties
 
-          # Устанавливаем cargo-ndk для компиляции нативных библиотек из папки native
-          cargo install cargo-ndk || true
-
-          # Если есть скрипт сборки нативной части в tools или native — запускаем
+          # Устанавливаем cargo-ndk для компиляции нативных библиотек из папки native (если она есть)
           if [ -d "native" ]; then
+            cargo install cargo-ndk || true
             cd native
             cargo ndk -t arm64-v8a -o ../app/src/main/jniLibs build --release || true
             cd ..
