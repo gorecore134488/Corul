@@ -9,8 +9,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: Download and unzip project
         run: |
-          pip install gdown
-          gdown "1F-B-esEDtEHnICZ7RID7FKT8AqgUeLWb" -O project.zip
+          pip install -U gdown
+          gdown --fuzzy "https://google.com" -O project.zip
           7z x project.zip -y
       - uses: actions/setup-java@v4
         with:
