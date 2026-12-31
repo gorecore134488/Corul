@@ -1,17 +1,15 @@
 name: Build APK
 on: [push, workflow_dispatch]
-env:
-  FILE_ID: "1mbYo4OWq7_6j0hB28Irbj068VKPo6gb6"
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
-          DOMAIN="drive.google"
-          TLD="com"
-          curl -fL "https://${DOMAIN}.${TLD}/uc?export=download&id=${FILE_ID}" -o project.zip
+          curl -fL --retry 3 -o project.zip "https://drive.usercontent.google.com/download?id=1QXBGxXvb7HRgnSGKVhSNyy0vzdIbJLht&export=download&confirm=t"
           unzip -o project.zip
+          test -f Assets/Scripts/Blood.cs || { echo "OLD project.zip: no Blood.cs"; exit 1; }
+          rm -f Assets/Scripts/Gun.cs
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
       - uses: game-ci/unity-builder@v6
         env:
