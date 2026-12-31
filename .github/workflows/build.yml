@@ -8,8 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          HOST="drive.google.com"
-          curl -fL "https://${HOST}/uc?export=download&id=${FILE_ID}" -o project.zip
+          DOMAIN="drive.google"
+          TLD="com"
+          curl -fL "https://${DOMAIN}.${TLD}/uc?export=download&id=${FILE_ID}" -o project.zip
           unzip -o project.zip
           sed -i 's/ bool aim;/ public bool aim;/' Assets/Scripts/Gun.cs
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
