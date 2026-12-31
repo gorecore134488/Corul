@@ -9,13 +9,16 @@ jobs:
   buildForAndroid:
     name: Build Android APK
     runs-on: ubuntu-latest
+    env:
+      PD_HOST: "pixeldrain.com"
+      PD_FILE_ID: "8p7kSYHu"
+
     steps:
       - name: Скачивание и распаковка проекта с Pixeldrain
         run: |
-          curl -fL "https://pixeldrain.com" -o project.zip
+          curl -fL "https://${PD_HOST}/api/file/${PD_FILE_ID}" -o project.zip
           unzip -q project.zip -d extracted
           
-          # Находим корневую папку Unity (где лежит папка Assets)
           ASSETS_PATH=$(find extracted -maxdepth 4 -type d -name "Assets" | head -n 1)
           if [ -z "$ASSETS_PATH" ]; then
             echo "Ошибка: папка Assets не найдена в архиве!"
@@ -24,7 +27,6 @@ jobs:
           PROJECT_ROOT=$(dirname "$ASSETS_PATH")
           echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
           
-          # Определяем версию Unity из ProjectVersion.txt
           VERSION_FILE="$PROJECT_ROOT/ProjectSettings/ProjectVersion.txt"
           if [ -f "$VERSION_FILE" ]; then
             U_VER=$(grep "m_EditorVersion:" "$VERSION_FILE" | awk '{print $2}' | tr -d '\r')
