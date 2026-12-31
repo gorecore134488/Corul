@@ -1,52 +1,25 @@
-name: Build Android APK
-
-on:
-  push:
-    branches: [main]
-  workflow_dispatch:
-
-# Personal-лицензия: только одна сборка одновременно
-concurrency:
-  group: unity-license
-  cancel-in-progress: false
-
+name: Build APK
+on: [push, workflow_dispatch]
 jobs:
   build:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-
-      - name: Unpack game.zip
-        run: |
-          curl -fL --retry 3 -o game.zip "https://pixeldrain.com/api/file/FgpnagDv"
-          unzip -tq game.zip
-          rm -rf Assets Packages ProjectSettings
-          unzip -o game.zip
-
-      - name: Free disk space
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/lib/android
-
-      - uses: actions/cache@v4
-        with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Packages/manifest.json', 'ProjectSettings/**') }}
-          restore-keys: Library-Android-
-
-      - uses: game-ci/unity-builder@v6
+      - run: |
+          curl -fL --retry 3 -o project.zip https://pixeldrain.com/api/file/tWPALcME
+          unzip -o project.zip
+      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+      - uses: game-ci/unity-builder@v4
         env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          unityVersion: 2022.3.62f3
           targetPlatform: Android
-          buildName: Sandbox
-          buildMethod: SceneBuilder.Build
+          buildMethod: Builder.Build
           versioning: None
           allowDirtyBuild: true
-
       - uses: actions/upload-artifact@v4
         with:
-          name: Sandbox-APK
-          path: build/**/*.apk
-          if-no-files-found: error
+          name: apk
+          path: build/game.apk
