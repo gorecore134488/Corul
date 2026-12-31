@@ -6,7 +6,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          curl -fL --retry 3 -o project.zip "https://drive.usercontent.google.com/download?id=1QXBGxXvb7HRgnSGKVhSNyy0vzdIbJLht&export=download&confirm=t"
+          curl -fL --retry 3 -o project.zip "https://drive.google.com/file/d/1AZlLdLSdCVys5HFEnW-B2u-GQvH7W8wg/view?usp=drivesdk"
           unzip -o project.zip
           test -f Assets/Scripts/Blood.cs || { echo "OLD project.zip: no Blood.cs"; exit 1; }
           rm -f Assets/Scripts/Gun.cs
