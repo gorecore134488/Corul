@@ -1,39 +1,52 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: Build Unity APK from Pixeldrain
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ "main", "master" ]
+
 jobs:
-  build:
+  buildForAndroid:
+    name: Build Android APK
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - run: |
-          curl -fL --retry 3 -o project.zip https://pixeldrain.com/api/file/fgNxPbcQ
-          unzip -o project.zip
-          sed -i 's/ bool aim;/ public bool aim;/' Assets/Scripts/Gun.cs
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-      - uses: game-ci/unity-builder@v6
-        env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          buildMethod: Builder.Build
-          versioning: None
-          allowDirtyBuild: true
-      - uses: actions/upload-artifact@v4
-        with:
-          name: apk
-          path: build/game.apk
-  errors:
-    needs: build
-    if: failure()
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - name: Show compile errors
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Скачивание и распаковка проекта с Pixeldrain
         run: |
-          id=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs --jq '.jobs[] | select(.name=="build") | .id')
-          gh api repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs --allow-escape-sequences > log.txt
-          grep -aE "error CS[0-9]+" log.txt | sed 's/^[^ ]* *//' | sort -u || echo "no CS errors found"
+          curl -fL "https://pixeldrain.com" -o project.zip
+          unzip -q project.zip -d extracted
+          
+          # Находим корневую папку Unity (где лежит папка Assets)
+          ASSETS_PATH=$(find extracted -maxdepth 4 -type d -name "Assets" | head -n 1)
+          if [ -z "$ASSETS_PATH" ]; then
+            echo "Ошибка: папка Assets не найдена в архиве!"
+            exit 1
+          fi
+          PROJECT_ROOT=$(dirname "$ASSETS_PATH")
+          echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
+          
+          # Определяем версию Unity из ProjectVersion.txt
+          VERSION_FILE="$PROJECT_ROOT/ProjectSettings/ProjectVersion.txt"
+          if [ -f "$VERSION_FILE" ]; then
+            U_VER=$(grep "m_EditorVersion:" "$VERSION_FILE" | awk '{print $2}' | tr -d '\r')
+            echo "UNITY_VERSION=$U_VER" >> $GITHUB_ENV
+            echo "Найдена версия Unity: $U_VER"
+          else
+            echo "UNITY_VERSION=2022.3.20f1" >> $GITHUB_ENV
+          fi
+
+      - name: Сборка Android APK
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+        with:
+          projectPath: ${{ env.PROJECT_PATH }}
+          unityVersion: ${{ env.UNITY_VERSION }}
+          targetPlatform: Android
+          androidAppBundle: false
+          buildsPath: build
+
+      - name: Сохранение готового APK в Artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-android-apk
+          path: build/Android/*.apk
