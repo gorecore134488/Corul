@@ -27,7 +27,6 @@ jobs:
           PROJECT_ROOT=$(dirname "$ASSETS_PATH")
           echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
           
-          # Инициализируем git и фиксируем файлы
           git -C "$PROJECT_ROOT" init
           git -C "$PROJECT_ROOT" config user.email "builder@github.com"
           git -C "$PROJECT_ROOT" config user.name "Builder"
@@ -47,6 +46,9 @@ jobs:
         uses: game-ci/unity-builder@v4
         env:
           UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
+          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
           projectPath: ${{ env.PROJECT_PATH }}
           unityVersion: ${{ env.UNITY_VERSION }}
