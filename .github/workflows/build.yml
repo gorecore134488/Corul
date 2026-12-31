@@ -1,17 +1,15 @@
 name: Build APK
 on: [push, workflow_dispatch]
 env:
-  ID: 8p7kSYHu
+  FILE_ID: "1mbYo4OWq7_6j0hB28Irbj068VKPo6gb6"
 jobs:
   build:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - run: |
-          HOST="pixeldrain.com"
-          PATH_API="api/file"
-          UA="Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36"
-          curl -fL -A "$UA" -e "https://${HOST}/u/${ID}" "https://${HOST}/${PATH_API}/${ID}?download" -o project.zip
+          HOST="drive.google.com"
+          curl -fL "https://${HOST}/uc?export=download&id=${FILE_ID}" -o project.zip
           unzip -o project.zip
           sed -i 's/ bool aim;/ public bool aim;/' Assets/Scripts/Gun.cs
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
