@@ -1,64 +1,64 @@
-name: Build Unity APK from Pixeldrain
-
-on:
-  workflow_dispatch:
-  push:
-    branches: [ "main", "master" ]
+name: Build APK
+on: [push, workflow_dispatch]
 
 jobs:
-  buildForAndroid:
-    name: Build Android APK
+  build:
     runs-on: ubuntu-latest
     env:
       PD_HOST: "pixeldrain.com"
       PD_FILE_ID: "8p7kSYHu"
 
     steps:
-      - name: Скачивание и распаковка проекта с Pixeldrain
+      - uses: actions/checkout@v4
+
+      - name: Download, extract and patch
         run: |
           curl -fL "https://${PD_HOST}/api/file/${PD_FILE_ID}" -o project.zip
-          unzip -q project.zip -d extracted
+          unzip -o project.zip
           
-          ASSETS_PATH=$(find extracted -maxdepth 4 -type d -name "Assets" | head -n 1)
-          if [ -z "$ASSETS_PATH" ]; then
-            echo "Ошибка: папка Assets не найдена в архиве!"
-            exit 1
+          # Если архив распаковался во вложенную папку, переносим файлы в корень
+          if [ ! -d "Assets" ]; then
+            SUBDIR=$(find . -maxdepth 3 -type d -name "Assets" | head -n 1 | xargs dirname)
+            if [ -n "$SUBDIR" ] && [ "$SUBDIR" != "." ]; then
+              cp -rn "$SUBDIR"/* .
+            fi
           fi
-          PROJECT_ROOT=$(dirname "$ASSETS_PATH")
-          echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
           
-          git -C "$PROJECT_ROOT" init
-          git -C "$PROJECT_ROOT" config user.email "builder@github.com"
-          git -C "$PROJECT_ROOT" config user.name "Builder"
-          git -C "$PROJECT_ROOT" add .
-          git -C "$PROJECT_ROOT" commit -m "Initial commit"
-          
-          VERSION_FILE="$PROJECT_ROOT/ProjectSettings/ProjectVersion.txt"
-          if [ -f "$VERSION_FILE" ]; then
-            U_VER=$(grep "m_EditorVersion:" "$VERSION_FILE" | awk '{print $2}' | tr -d '\r')
-            echo "UNITY_VERSION=$U_VER" >> $GITHUB_ENV
-            echo "Найдена версия Unity: $U_VER"
-          else
-            echo "UNITY_VERSION=2022.3.20f1" >> $GITHUB_ENV
+          if [ -f "Assets/Scripts/Gun.cs" ]; then
+            sed -i 's/ bool aim;/ public bool aim;/' Assets/Scripts/Gun.cs
           fi
 
-      - name: Сборка Android APK
-        uses: game-ci/unity-builder@v4
+      - name: Free disk space
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
+
+      - name: Build Unity APK
+        uses: game-ci/unity-builder@v6
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-          UNITY_SERIAL: ${{ secrets.UNITY_SERIAL }}
         with:
-          projectPath: ${{ env.PROJECT_PATH }}
-          unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: Android
-          androidAppBundle: false
+          buildMethod: Builder.Build
+          versioning: None
           allowDirtyBuild: true
-          buildsPath: build
 
-      - name: Сохранение готового APK в Artifacts
+      - name: Upload APK
         uses: actions/upload-artifact@v4
         with:
-          name: unity-android-apk
-          path: build/Android/*.apk
+          name: apk
+          path: build/game.apk
+
+  errors:
+    needs: build
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      actions: read
+    steps:
+      - name: Show compile errors
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          id=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs --jq '.jobs[] | select(.name=="build") | .id')
+          gh api repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs --allow-escape-sequences > log.txt
+          grep -aE "error CS[0-9]+" log.txt | sed 's/^[^ ]* *//' | sort -u || echo "no CS errors found"
