@@ -8,8 +8,9 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - run: |
-          URL="https://""https://pixeldrain.com{ID}"
-          curl -fL "$URL" -o project.zip
+          HOST="pixeldrain.com"
+          PATH_API="api/file"
+          curl -fL "https://${HOST}/${PATH_API}/${ID}" -o project.zip
           unzip -o project.zip
           sed -i 's/ bool aim;/ public bool aim;/' Assets/Scripts/Gun.cs
       - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
