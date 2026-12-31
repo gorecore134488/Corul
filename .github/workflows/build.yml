@@ -27,6 +27,9 @@ jobs:
           PROJECT_ROOT=$(dirname "$ASSETS_PATH")
           echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
           
+          # Инициализируем git в папке проекта для корректной работы unity-builder
+          git init "$PROJECT_ROOT"
+          
           VERSION_FILE="$PROJECT_ROOT/ProjectSettings/ProjectVersion.txt"
           if [ -f "$VERSION_FILE" ]; then
             U_VER=$(grep "m_EditorVersion:" "$VERSION_FILE" | awk '{print $2}' | tr -d '\r')
