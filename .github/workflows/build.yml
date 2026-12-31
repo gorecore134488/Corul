@@ -34,5 +34,5 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           id=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs --jq '.jobs[] | select(.name=="build") | .id')
-          gh api repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs > log.txt
-          grep -E "error CS[0-9]+" log.txt | sed 's/^[^ ]* *//' | sort -u || echo "no CS errors found"
+          gh api repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs --allow-escape-sequences > log.txt
+          grep -aE "error CS[0-9]+" log.txt | sed 's/^[^ ]* *//' | sort -u || echo "no CS errors found"
