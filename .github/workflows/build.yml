@@ -27,8 +27,12 @@ jobs:
           PROJECT_ROOT=$(dirname "$ASSETS_PATH")
           echo "PROJECT_PATH=$PROJECT_ROOT" >> $GITHUB_ENV
           
-          # Инициализируем git в папке проекта для корректной работы unity-builder
-          git init "$PROJECT_ROOT"
+          # Инициализируем git и фиксируем файлы
+          git -C "$PROJECT_ROOT" init
+          git -C "$PROJECT_ROOT" config user.email "builder@github.com"
+          git -C "$PROJECT_ROOT" config user.name "Builder"
+          git -C "$PROJECT_ROOT" add .
+          git -C "$PROJECT_ROOT" commit -m "Initial commit"
           
           VERSION_FILE="$PROJECT_ROOT/ProjectSettings/ProjectVersion.txt"
           if [ -f "$VERSION_FILE" ]; then
@@ -48,6 +52,7 @@ jobs:
           unityVersion: ${{ env.UNITY_VERSION }}
           targetPlatform: Android
           androidAppBundle: false
+          allowDirtyBuild: true
           buildsPath: build
 
       - name: Сохранение готового APK в Artifacts
