@@ -7,19 +7,40 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download
+      - name: Download and Extract
         run: |
-          pip install gdown
+          pip install -q gdown
           gdown 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
           unzip -q project.zip -d raw_files
 
-      - name: Setup
+      - name: Setup Unity Project
         run: |
-          mkdir -p UnityProject/Assets/Scripts UnityProject/Assets/Editor UnityProject/Assets/Scenes UnityProject/ProjectSettings
+          mkdir -p UnityProject/Assets/Scripts UnityProject/Assets/Editor UnityProject/Assets/Scenes UnityProject/ProjectSettings UnityProject/Packages
           echo "m_EditorVersion: 2022.3.20f1" > UnityProject/ProjectSettings/ProjectVersion.txt
+
+          cat << 'EOF' > UnityProject/Packages/manifest.json
+          {
+            "dependencies": {
+              "com.unity.ugui": "1.0.0",
+              "com.unity.modules.physics": "1.0.0",
+              "com.unity.modules.physics2d": "1.0.0",
+              "com.unity.modules.animation": "1.0.0",
+              "com.unity.modules.audio": "1.0.0",
+              "com.unity.modules.particlesystem": "1.0.0",
+              "com.unity.modules.ui": "1.0.0"
+            }
+          }
+          EOF
+
           find raw_files -name "*.cs" | while read f; do
-            if grep -q "using UnityEditor" "$f"; then cp "$f" UnityProject/Assets/Editor/; else cp "$f" UnityProject/Assets/Scripts/; fi
+            if grep -q "using UnityEditor" "$f"; then
+              cp "$f" UnityProject/Assets/Editor/
+            else
+              cp "$f" UnityProject/Assets/Scripts/
+            fi
           done
+
+          rm -rf project.zip raw_files
 
       - name: Inject AutoBuilder
         run: |
@@ -39,6 +60,7 @@ jobs:
                   var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
                   GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
                   ground.name = "Ground";
+                  ground.transform.localScale = new Vector3(10, 1, 10);
 
                   Assembly gameAssembly = AppDomain.CurrentDomain.GetAssemblies()
                       .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
@@ -64,13 +86,21 @@ jobs:
                   PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.autobuild.horitonblood");
                   EditorUserBuildSettings.buildAppBundle = false;
 
-                  Directory.CreateDirectory("build/Android");
-                  BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                  string outputDir = Path.GetFullPath(Path.Combine(Application.dataPath, "../../build/Android"));
+                  Directory.CreateDirectory(outputDir);
+                  string outputPath = Path.Combine(outputDir, "HoritonBlood.apk");
+
+                  var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                       scenes = new[] { scenePath },
-                      locationPathName = "build/Android/HoritonBlood.apk",
+                      locationPathName = outputPath,
                       target = BuildTarget.Android,
                       options = BuildOptions.None
                   });
+
+                  if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                  {
+                      throw new Exception("Build failed: " + report.summary.result);
+                  }
               }
           }
           EOF
@@ -84,6 +114,7 @@ jobs:
           projectPath: UnityProject
           targetPlatform: Android
           androidExportType: androidPackage
+          versioning: None
           buildMethod: UniversalAutoBuilder.BuildAndroidAPK
 
       - name: Upload
@@ -91,4 +122,3 @@ jobs:
         with:
           name: horiton-blood-apk
           path: build/Android/*.apk
-
