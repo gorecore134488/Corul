@@ -17,15 +17,41 @@ jobs:
 
       - name: Скачать и распаковать проект
         env:
-          # ID из ссылки Google Drive: .../file/d/ВОТ_ЭТО/view
-          FILE_ID: 1WZd7ocCO16b793tnVAYqsaASKssxzhvo
+          FILE_ID: 1I_kclW8gd_wqv1R9zP9kdJmsDzWC9Ji3
         run: |
-          curl -fL -o project.zip "https://drive.usercontent.google.com/download?id=$FILE_ID&export=download&confirm=t"
-          unzip -tq project.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
-          unzip -q -o project.zip -d project
-          if grep -q render-pipelines.universal project/Packages/manifest.json; then
-            echo "::error::Это URP-версия, она не соберётся в рабочую игру. Загрузите на Drive project.zip и замените FILE_ID."
+          curl -fL -o source.zip "https://drive.usercontent.google.com/download?id=$FILE_ID&export=download&confirm=t"
+          unzip -tq source.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
+          unzip -q -o source.zip -d unpacked
+          VERSION_FILE=$(find unpacked -path '*/ProjectSettings/ProjectVersion.txt' -not -path '*/__MACOSX/*' -print -quit)
+          if [ -z "$VERSION_FILE" ]; then
+            echo "::error::В архиве нет проекта Unity (ProjectSettings/ProjectVersion.txt). Вот что внутри:"
+            unzip -l source.zip | head -60
             exit 1
+          fi
+          mv "$(dirname "$(dirname "$VERSION_FILE")")" project
+
+          if grep -rqs "class Builder" project/Assets && grep -rqs "static void Build()" project/Assets; then
+            echo "BUILD_METHOD=Builder.Build" >> "$GITHUB_ENV"
+          else
+            mkdir -p project/Assets/Editor
+            cat > project/Assets/Editor/CIBuild.cs <<'CS'
+          using System.Linq;
+          using UnityEditor;
+
+          public static class CIBuild {
+              public static void Build() {
+                  var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+                  if (scenes.Length == 0)
+                      scenes = AssetDatabase.FindAssets("t:Scene", new[]{"Assets"})
+                          .Select(AssetDatabase.GUIDToAssetPath).ToArray();
+                  if (scenes.Length == 0) throw new System.Exception("No scenes in project");
+                  var report = BuildPipeline.BuildPlayer(scenes, "build/game.apk", BuildTarget.Android, BuildOptions.None);
+                  if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
+                      throw new System.Exception("Build failed");
+              }
+          }
+          CS
+            echo "BUILD_METHOD=CIBuild.Build" >> "$GITHUB_ENV"
           fi
 
       - uses: buildalon/unity-setup@v3
@@ -44,12 +70,12 @@ jobs:
           project-path: ${{ github.workspace }}/project
           build-target: Android
           log-name: Build
-          args: -quit -batchmode -nographics -executeMethod Builder.Build
+          args: -quit -batchmode -nographics -executeMethod ${{ env.BUILD_METHOD }}
 
       - uses: actions/upload-artifact@v4
         with:
           name: game-apk
-          path: project/build/game.apk
+          path: project/**/*.apk
           if-no-files-found: error
 
       - uses: actions/upload-artifact@v4
