@@ -21,33 +21,27 @@ jobs:
           fi
           test -f ProjectSettings/ProjectVersion.txt
 
-      - name: Проверить секреты
-        env:
-          L: ${{ secrets.UNITY_LICENSE }}
-          E: ${{ secrets.UNITY_EMAIL }}
-          P: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          [ -n "$L" ] && [ -n "$E" ] && [ -n "$P" ] || { echo "::error::Добавьте UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD в Settings > Secrets and variables > Actions"; exit 1; }
-
       - name: Освободить место
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
 
-      - uses: actions/cache@v4
-        with:
-          path: Library
-          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
-          restore-keys: Library-Android-
-
-      - uses: game-ci/unity-builder@v4
+      - name: Войти в аккаунт Unity и собрать APK
         env:
-          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        with:
-          targetPlatform: Android
-          buildMethod: Builder.Build
-          versioning: None
-          allowDirtyBuild: true
+        run: |
+          [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ] || { echo "::error::Добавьте секреты UNITY_EMAIL и UNITY_PASSWORD"; exit 1; }
+          VERSION=$(awk '/^m_EditorVersion:/ {print $2}' ProjectSettings/ProjectVersion.txt)
+          cat > "$RUNNER_TEMP/build.sh" <<'SH'
+          set -e
+          [ -s /etc/machine-id ] || tr -d '-' < /proc/sys/kernel/random/uuid > /etc/machine-id
+          CLIENT=/opt/unity/Editor/Data/Resources/Licensing/Client/Unity.Licensing.Client
+          trap '"$CLIENT" --return-ulf || true' EXIT
+          "$CLIENT" --activate-all --include-personal --username "$UNITY_EMAIL" --password "$UNITY_PASSWORD"
+          unity-editor -batchmode -nographics -quit -projectPath /project -buildTarget Android -executeMethod Builder.Build -logFile -
+          SH
+          docker run --rm -e UNITY_EMAIL -e UNITY_PASSWORD \
+            -v "$PWD:/project" -v "$RUNNER_TEMP/build.sh:/build.sh" \
+            "unityci/editor:ubuntu-$VERSION-android-3" bash /build.sh
 
       - uses: actions/upload-artifact@v4
         with:
