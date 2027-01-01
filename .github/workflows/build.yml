@@ -1,42 +1,52 @@
-name: Build Unity APK from Google Drive
+name: Auto-Assemble & Build Unity APK
 
 on:
-  workflow_dispatch: # Запуск вручную во вкладке Actions
+  workflow_dispatch:
 
 jobs:
   build-android:
     runs-on: ubuntu-latest
 
     steps:
-      - name: Скачивание и распаковка проекта с Google Drive
+      - name: Скачивание архива с Google Drive
         run: |
           pip install gdown
           gdown --id 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
-          unzip -q project.zip -d extracted_project
-          
-          # Автоматический поиск корня Unity-проекта (папки, где лежит Assets)
-          PROJECT_DIR=$(find extracted_project -maxdepth 3 -type d -name "Assets" -exec dirname {} \; | head -n 1)
-          if [ -z "$PROJECT_DIR" ]; then
-            echo "Папка Assets не найдена! Проверьте структуру архива."
-            exit 1
-          fi
-          echo "PROJECT_PATH=$PROJECT_DIR" >> $GITHUB_ENV
-          echo "Найден проект в: $PROJECT_DIR"
+          unzip -q project.zip -d raw_files
 
-      - name: Сборка APK через GameCI
+      - name: Подготовка структуры проекта и авто-раскладка скриптов
+        run: |
+          mkdir -p UnityProject/Assets/Scripts
+          mkdir -p UnityProject/Assets/Editor
+          mkdir -p UnityProject/ProjectSettings
+
+          # Указываем версию Unity (поменяйте при необходимости)
+          echo "m_EditorVersion: 2022.3.20f1" > UnityProject/ProjectSettings/ProjectVersion.txt
+
+          # Копируем все .cs файлы из архива
+          find raw_files -name "*.cs" | while read file; do
+            # Если внутри скрипта используется UnityEditor, кладем его в папку Editor
+            if grep -q "using UnityEditor" "$file"; then
+              cp "$file" UnityProject/Assets/Editor/
+            else
+              cp "$file" UnityProject/Assets/Scripts/
+            fi
+          done
+
+      - name: Автосборка сцены и компиляция APK
         uses: game-ci/unity-builder@v4
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          projectPath: ${{ env.PROJECT_PATH }}
+          projectPath: UnityProject
           targetPlatform: Android
-          androidExportType: androidPackage # Сборка именно .apk (не .aab)
-          # Если в архиве нет ProjectSettings/ProjectVersion.txt, укажите версию вручную, например:
-          # unityVersion: 2022.3.20f1
+          androidExportType: androidPackage
+          # Если в ваших скриптах уже есть метод автосборки сцены, раскомментируйте строку ниже и укажите ИмяКласса.ИмяМетода:
+          # buildMethod: AutoBuilder.BuildAndroid
 
-      - name: Загрузка готового APK в артефакты
+      - name: Загрузка APK
         uses: actions/upload-artifact@v4
         with:
-          name: horiton-blood-apk
+          name: horiton-blood-auto-apk
           path: build/Android/*.apk
