@@ -5,6 +5,8 @@ jobs:
   build:
     runs-on: ubuntu-latest
     steps:
+      - uses: actions/checkout@v4
+
       - name: Download
         run: |
           pip install gdown
@@ -89,3 +91,4 @@ jobs:
         with:
           name: horiton-blood-apk
           path: build/Android/*.apk
+
