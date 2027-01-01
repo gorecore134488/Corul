@@ -14,12 +14,20 @@ jobs:
         with:
           lfs: true
 
-      - name: Распаковать проект, если залит zip-архивом
+      - name: Найти проект Unity (папка или zip)
         run: |
-          if [ ! -d Assets ]; then
-            unzip -o "$(ls *.zip | sort -V | tail -n1)"
+          find_project() { find . -type f -path '*ProjectSettings/ProjectVersion.txt' | head -n1; }
+          if [ -z "$(find_project)" ]; then
+            ZIP=$(find . -name '*.zip' -not -path './.git/*' | sort -V | tail -n1)
+            if [ -n "$ZIP" ]; then unzip -oq "$ZIP" -d unpacked; fi
           fi
-          test -f ProjectSettings/ProjectVersion.txt
+          FOUND=$(find_project)
+          if [ -z "$FOUND" ]; then
+            echo "::error::В репозитории нет проекта Unity. Сейчас там лежит:"
+            find . -not -path './.git*' | head -n50
+            exit 1
+          fi
+          echo "PROJECT=$(realpath "$(dirname "$(dirname "$FOUND")")")" >> "$GITHUB_ENV"
 
       - name: Освободить место
         run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost /usr/local/lib/android
@@ -30,7 +38,7 @@ jobs:
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         run: |
           [ -n "$UNITY_EMAIL" ] && [ -n "$UNITY_PASSWORD" ] || { echo "::error::Добавьте секреты UNITY_EMAIL и UNITY_PASSWORD"; exit 1; }
-          VERSION=$(awk '/^m_EditorVersion:/ {print $2}' ProjectSettings/ProjectVersion.txt)
+          VERSION=$(awk '/^m_EditorVersion:/ {print $2}' "$PROJECT/ProjectSettings/ProjectVersion.txt")
           cat > "$RUNNER_TEMP/build.sh" <<'SH'
           set -e
           [ -s /etc/machine-id ] || tr -d '-' < /proc/sys/kernel/random/uuid > /etc/machine-id
@@ -40,11 +48,11 @@ jobs:
           unity-editor -batchmode -nographics -quit -projectPath /project -buildTarget Android -executeMethod Builder.Build -logFile -
           SH
           docker run --rm -e UNITY_EMAIL -e UNITY_PASSWORD \
-            -v "$PWD:/project" -v "$RUNNER_TEMP/build.sh:/build.sh" \
+            -v "$PROJECT:/project" -v "$RUNNER_TEMP/build.sh:/build.sh" \
             "unityci/editor:ubuntu-$VERSION-android-3" bash /build.sh
 
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: build/*.apk
+          path: ${{ env.PROJECT }}/build/*.apk
           if-no-files-found: error
