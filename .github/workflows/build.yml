@@ -106,11 +106,11 @@ jobs:
           }
           EOF
 
-      - name: Install Unity & Full Android SDK via PowerShell
+      - name: Install Unity & Android Module via PowerShell
         shell: powershell
         run: |
           Install-Module -Name UnitySetup -Force -Scope CurrentUser
-          $installers = Find-UnitySetupInstaller -Version '2022.3.20f1' -Components 'Windows', 'Android', 'Android-SDK-NDK-Tools', 'Android-OpenJDK'
+          $installers = Find-UnitySetupInstaller -Version '2022.3.20f1' -Components 'Windows', 'Android'
           $installers | Install-UnitySetupInstance -InstallPath 'C:\Unity'
 
       - name: Build APK via Unity CLI
@@ -128,3 +128,4 @@ jobs:
         with:
           name: horiton-blood-apk
           path: UnityProject/build/Android/*.apk
+
