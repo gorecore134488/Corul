@@ -8,7 +8,7 @@ jobs:
       - name: Download
         run: |
           pip install gdown
-          gdown --id 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
+          gdown 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
           unzip -q project.zip -d raw_files
 
       - name: Setup
