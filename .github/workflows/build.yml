@@ -1,5 +1,6 @@
-name: Build APK
-on: [workflow_dispatch]
+name: Auto Build APK 100
+on: [push, workflow_dispatch]
+
 jobs:
   build:
     runs-on: ubuntu-latest
@@ -9,11 +10,69 @@ jobs:
           pip install gdown
           gdown --id 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
           unzip -q project.zip -d raw_files
+
       - name: Setup
         run: |
-          mkdir -p UnityProject/Assets/Scripts UnityProject/ProjectSettings
+          mkdir -p UnityProject/Assets/Scripts UnityProject/Assets/Editor UnityProject/Assets/Scenes UnityProject/ProjectSettings
           echo "m_EditorVersion: 2022.3.20f1" > UnityProject/ProjectSettings/ProjectVersion.txt
-          find raw_files -name "*.cs" -exec cp {} UnityProject/Assets/Scripts/ \;
+          find raw_files -name "*.cs" | while read f; do
+            if grep -q "using UnityEditor" "$f"; then cp "$f" UnityProject/Assets/Editor/; else cp "$f" UnityProject/Assets/Scripts/; fi
+          done
+
+      - name: Inject AutoBuilder
+        run: |
+          cat << 'EOF' > UnityProject/Assets/Editor/UniversalAutoBuilder.cs
+          using UnityEditor;
+          using UnityEditor.SceneManagement;
+          using UnityEngine;
+          using System;
+          using System.IO;
+          using System.Linq;
+          using System.Reflection;
+
+          public class UniversalAutoBuilder
+          {
+              public static void BuildAndroidAPK()
+              {
+                  var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
+                  GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
+                  ground.name = "Ground";
+
+                  Assembly gameAssembly = AppDomain.CurrentDomain.GetAssemblies()
+                      .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
+
+                  if (gameAssembly != null)
+                  {
+                      var monoScripts = gameAssembly.GetTypes()
+                          .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(MonoBehaviour)));
+
+                      foreach (var scriptType in monoScripts)
+                      {
+                          GameObject obj = new GameObject("Auto_" + scriptType.Name);
+                          try { obj.AddComponent(scriptType); }
+                          catch { UnityEngine.Object.DestroyImmediate(obj); }
+                      }
+                  }
+
+                  string scenePath = "Assets/Scenes/MainScene.unity";
+                  EditorSceneManager.SaveScene(scene, scenePath);
+
+                  PlayerSettings.companyName = "AutoBuild";
+                  PlayerSettings.productName = "HoritonBlood";
+                  PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.autobuild.horitonblood");
+                  EditorUserBuildSettings.buildAppBundle = false;
+
+                  Directory.CreateDirectory("build/Android");
+                  BuildPipeline.BuildPlayer(new BuildPlayerOptions {
+                      scenes = new[] { scenePath },
+                      locationPathName = "build/Android/HoritonBlood.apk",
+                      target = BuildTarget.Android,
+                      options = BuildOptions.None
+                  });
+              }
+          }
+          EOF
+
       - name: Build
         uses: game-ci/unity-builder@v4
         env:
@@ -23,8 +82,10 @@ jobs:
           projectPath: UnityProject
           targetPlatform: Android
           androidExportType: androidPackage
+          buildMethod: UniversalAutoBuilder.BuildAndroidAPK
+
       - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: app-apk
+          name: horiton-blood-apk
           path: build/Android/*.apk
