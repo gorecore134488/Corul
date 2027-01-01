@@ -1,18 +1,46 @@
-name: Build APK
-on: [push, workflow_dispatch]
+name: Build Android APK
+
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
-      - run: |
-          curl -fL --retry 3 -o project.zip "https://drive.google.com/file/d/1AZlLdLSdCVys5HFEnW-B2u-GQvH7W8wg/view?usp=drivesdk"
-          unzip -o project.zip
-          test -f Assets/Scripts/Blood.cs || { echo "OLD project.zip: no Blood.cs"; exit 1; }
-          rm -f Assets/Scripts/Gun.cs
-      - run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc
-      - uses: game-ci/unity-builder@v6
+        with:
+          lfs: true
+
+      - name: Распаковать проект, если залит zip-архивом
+        run: |
+          if [ ! -d Assets ]; then
+            unzip -o "$(ls *.zip | sort -V | tail -n1)"
+          fi
+          test -f ProjectSettings/ProjectVersion.txt
+
+      - name: Проверить секреты
         env:
+          L: ${{ secrets.UNITY_LICENSE }}
+          E: ${{ secrets.UNITY_EMAIL }}
+          P: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          [ -n "$L" ] && [ -n "$E" ] && [ -n "$P" ] || { echo "::error::Добавьте UNITY_LICENSE, UNITY_EMAIL, UNITY_PASSWORD в Settings > Secrets and variables > Actions"; exit 1; }
+
+      - name: Освободить место
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc /usr/local/share/boost
+
+      - uses: actions/cache@v4
+        with:
+          path: Library
+          key: Library-Android-${{ hashFiles('Assets/**', 'Packages/**', 'ProjectSettings/**') }}
+          restore-keys: Library-Android-
+
+      - uses: game-ci/unity-builder@v4
+        env:
+          UNITY_LICENSE: ${{ secrets.UNITY_LICENSE }}
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
           UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
@@ -20,21 +48,9 @@ jobs:
           buildMethod: Builder.Build
           versioning: None
           allowDirtyBuild: true
+
       - uses: actions/upload-artifact@v4
         with:
           name: apk
-          path: build/game.apk
-  errors:
-    needs: build
-    if: failure()
-    runs-on: ubuntu-latest
-    permissions:
-      actions: read
-    steps:
-      - name: Show compile errors
-        env:
-          GH_TOKEN: ${{ github.token }}
-        run: |
-          id=$(gh api repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/jobs --jq '.jobs[] | select(.name=="build") | .id')
-          gh api repos/$GITHUB_REPOSITORY/actions/jobs/$id/logs --allow-escape-sequences > log.txt
-          grep -aE "error CS[0-9]+" log.txt | sed 's/^[^ ]* *//' | sort -u || echo "no CS errors found"
+          path: build/*.apk
+          if-no-files-found: error
