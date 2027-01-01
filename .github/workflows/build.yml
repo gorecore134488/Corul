@@ -1,130 +1,107 @@
-name: Auto Build APK Windows Official Hub
-on: [push, workflow_dispatch]
+name: Сборка APK
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
 
 jobs:
-  build:
-    runs-on: windows-latest
+  android:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
     steps:
       - uses: actions/checkout@v4
 
-      - name: Download and Extract
-        shell: bash
+      - name: Проверить секреты аккаунта Unity
+        env:
+          LOGIN: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
+          PASS: ${{ secrets.UNITY_PASSWORD }}
         run: |
-          pip install -q gdown
-          gdown 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
-          python -m zipfile -e project.zip raw_files
+          [ -n "$LOGIN" ] || { echo "::error::Нет секрета UNITY_USERNAME (почта аккаунта Unity)."; exit 1; }
+          [ -n "$PASS" ] || { echo "::error::Нет секрета UNITY_PASSWORD (пароль аккаунта Unity)."; exit 1; }
 
-      - name: Setup Unity Project
-        shell: bash
+      - name: Освободить место
+        run: sudo rm -rf /usr/share/dotnet /opt/ghc
+
+      - name: Скачать и распаковать проект
+        env:
+          FILE_ID: 12oCqebHaFmOzWwjb8pGZgcuMyy6kwUaw
         run: |
-          mkdir -p UnityProject/Assets/Scripts UnityProject/Assets/Editor UnityProject/Assets/Scenes UnityProject/ProjectSettings UnityProject/Packages
-          echo "m_EditorVersion: 2022.3.20f1" > UnityProject/ProjectSettings/ProjectVersion.txt
+          curl -fL -o source.zip "https://drive.usercontent.google.com/download?id=$FILE_ID&export=download&confirm=t"
+          unzip -tq source.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
+          unzip -q -o source.zip -d unpacked
+          VERSION_FILE=$(find unpacked -path '*/ProjectSettings/ProjectVersion.txt' -not -path '*/__MACOSX/*' -print -quit)
+          if [ -z "$VERSION_FILE" ]; then
+            echo "::error::В архиве нет проекта Unity (ProjectSettings/ProjectVersion.txt). Вот что внутри:"
+            unzip -l source.zip | head -60
+            exit 1
+          fi
+          UNITY_VERSION=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+[abfp][0-9]+' "$VERSION_FILE" | head -1)
+          if [ -z "$UNITY_VERSION" ]; then
+            echo "::error::Не понял версию Unity. Содержимое ProjectVersion.txt:"
+            cat "$VERSION_FILE"
+            exit 1
+          fi
+          # в 2022.3.62f1 есть уязвимость, собираем на исправленной версии
+          if [ "$UNITY_VERSION" = "2022.3.62f1" ]; then
+            UNITY_VERSION=2022.3.62f3
+            echo "m_EditorVersion: $UNITY_VERSION" > "$VERSION_FILE"
+          fi
+          echo "Версия Unity: $UNITY_VERSION"
+          echo "UNITY_VERSION=$UNITY_VERSION" >> "$GITHUB_ENV"
+          mv "$(dirname "$(dirname "$VERSION_FILE")")" project
 
-          cat << 'EOF' > UnityProject/Packages/manifest.json
-          {
-            "dependencies": {
-              "com.unity.ugui": "1.0.0",
-              "com.unity.modules.physics": "1.0.0",
-              "com.unity.modules.physics2d": "1.0.0",
-              "com.unity.modules.animation": "1.0.0",
-              "com.unity.modules.audio": "1.0.0",
-              "com.unity.modules.particlesystem": "1.0.0",
-              "com.unity.modules.ui": "1.0.0"
-            }
-          }
-          EOF
-
-          find raw_files -name "*.cs" | while read f; do
-            if grep -q "using UnityEditor" "$f"; then
-              cp "$f" UnityProject/Assets/Editor/
-            else
-              cp "$f" UnityProject/Assets/Scripts/
-            fi
-          done
-          rm -rf project.zip raw_files
-
-      - name: Inject AutoBuilder
-        shell: bash
-        run: |
-          cat << 'EOF' > UnityProject/Assets/Editor/UniversalAutoBuilder.cs
-          using UnityEditor;
-          using UnityEditor.SceneManagement;
-          using UnityEngine;
-          using System;
-          using System.IO;
+          if grep -rqs "class Builder" project/Assets && grep -rqs "static void Build()" project/Assets; then
+            echo "BUILD_METHOD=Builder.Build" >> "$GITHUB_ENV"
+          else
+            mkdir -p project/Assets/Editor
+            cat > project/Assets/Editor/CIBuild.cs <<'CS'
           using System.Linq;
-          using System.Reflection;
+          using UnityEditor;
 
-          public class UniversalAutoBuilder
-          {
-              public static void BuildAndroidAPK()
-              {
-                  var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-                  GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-                  ground.name = "Ground";
-                  ground.transform.localScale = new Vector3(10, 1, 10);
-
-                  Assembly gameAssembly = AppDomain.CurrentDomain.GetAssemblies()
-                      .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
-
-                  if (gameAssembly != null)
-                  {
-                      var monoScripts = gameAssembly.GetTypes()
-                          .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(MonoBehaviour)));
-
-                      foreach (var scriptType in monoScripts)
-                      {
-                          GameObject obj = new GameObject("Auto_" + scriptType.Name);
-                          try { obj.AddComponent(scriptType); }
-                          catch { UnityEngine.Object.DestroyImmediate(obj); }
-                      }
-                  }
-
-                  string scenePath = "Assets/Scenes/MainScene.unity";
-                  EditorSceneManager.SaveScene(scene, scenePath);
-
-                  PlayerSettings.companyName = "AutoBuild";
-                  PlayerSettings.productName = "HoritonBlood";
-                  PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.autobuild.horitonblood");
-                  PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
-                  EditorUserBuildSettings.buildAppBundle = false;
-
-                  string buildDir = Path.Combine(Directory.GetCurrentDirectory(), "build/Android");
-                  Directory.CreateDirectory(buildDir);
-                  string apkPath = Path.Combine(buildDir, "HoritonBlood.apk");
-
-                  var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
-                      scenes = new[] { scenePath },
-                      locationPathName = apkPath,
-                      target = BuildTarget.Android,
-                      options = BuildOptions.None
-                  });
-
+          public static class CIBuild {
+              public static void Build() {
+                  var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
+                  if (scenes.Length == 0)
+                      scenes = AssetDatabase.FindAssets("t:Scene", new[]{"Assets"})
+                          .Select(AssetDatabase.GUIDToAssetPath).ToArray();
+                  if (scenes.Length == 0) throw new System.Exception("No scenes in project");
+                  var report = BuildPipeline.BuildPlayer(scenes, "build/game.apk", BuildTarget.Android, BuildOptions.None);
                   if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-                      throw new Exception("Build failed: " + report.summary.result);
+                      throw new System.Exception("Build failed");
               }
           }
-          EOF
+          CS
+            echo "BUILD_METHOD=CIBuild.Build" >> "$GITHUB_ENV"
+          fi
 
-      - name: Install Unity Hub & Unity 2022.3.20f1 with Android
-        shell: cmd
-        run: |
-          curl -L -o UnityHubSetup.exe "https://unity3d.com"
-          UnityHubSetup.exe /S
-          "C:\Program Files\Unity Hub\Unity Hub.exe" -- --headless install --version 2022.3.20f1 --changeset 61c2feb0970d --module android android-sdk-ndk-tools android-open-jdk --cm
-
-      - name: Build APK via Unity CLI
-        shell: cmd
-        env:
-          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
-          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
-        run: |
-          "C:\Program Files\Unity\Hub\Editor\2022.3.20f1\Editor\Unity.exe" -batchmode -nographics -quit -username "%UNITY_EMAIL%" -password "%UNITY_PASSWORD%" -projectPath UnityProject -buildTarget Android -executeMethod UniversalAutoBuilder.BuildAndroidAPK -logFile build.log
-          type build.log
-          "C:\Program Files\Unity\Hub\Editor\2022.3.20f1\Editor\Unity.exe" -batchmode -nographics -quit -returnlicense -username "%UNITY_EMAIL%" -password "%UNITY_PASSWORD%"
-
-      - name: Upload APK
-        uses: actions/upload-artifact@v4
+      - uses: buildalon/unity-setup@v3
         with:
-          name: horiton-blood-apk
-          path: UnityProject/build/Android/*.apk
+          version-file: 'None'
+          unity-version: ${{ env.UNITY_VERSION }}
+          build-targets: Android
+
+      - uses: buildalon/activate-unity-license@v3
+        with:
+          license: personal
+          username: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
+          password: ${{ secrets.UNITY_PASSWORD }}
+
+      - uses: buildalon/unity-action@v4
+        with:
+          project-path: ${{ github.workspace }}/project
+          build-target: Android
+          log-name: Build
+          args: -quit -batchmode -nographics -executeMethod ${{ env.BUILD_METHOD }}
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: game-apk
+          path: project/**/*.apk
+          if-no-files-found: error
+
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: logs
+          path: project/**/*.log
