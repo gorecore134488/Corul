@@ -27,7 +27,7 @@ jobs:
         env:
           FILE_ID: 1DJ9RcHWMFQlbzUDmkOmAR8nei5fIP6Dq
         run: |
-          curl -fL -o source.zip "https://drive.google.com/file/d/1Kw8edDaJNIFGHhFsAEiq4CppbX0U6Rtw/view?usp=drivesdk"
+          curl -fL -o source.zip "https://drive.google.com/file/d/1NIPRm-tn6Rlph4xncyAePyhdi3zf694C/view?usp=drivesdk"
           unzip -tq source.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
           unzip -q -o source.zip -d unpacked
           VERSION_FILE=$(find unpacked -path '*/ProjectSettings/ProjectVersion.txt' -not -path '*/__MACOSX/*' -print -quit)
