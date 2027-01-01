@@ -34,6 +34,11 @@ jobs:
             cat "$VERSION_FILE"
             exit 1
           fi
+          # в 2022.3.62f1 есть уязвимость, собираем на исправленной версии
+          if [ "$UNITY_VERSION" = "2022.3.62f1" ]; then
+            UNITY_VERSION=2022.3.62f3
+            echo "m_EditorVersion: $UNITY_VERSION" > "$VERSION_FILE"
+          fi
           echo "Версия Unity: $UNITY_VERSION"
           echo "UNITY_VERSION=$UNITY_VERSION" >> "$GITHUB_ENV"
           mv "$(dirname "$(dirname "$VERSION_FILE")")" project
