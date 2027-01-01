@@ -1,107 +1,42 @@
-name: Сборка APK
+name: Build Unity APK from Google Drive
 
 on:
-  workflow_dispatch:
-  push:
-    branches: [main]
+  workflow_dispatch: # Запуск вручную во вкладке Actions
 
 jobs:
-  android:
+  build-android:
     runs-on: ubuntu-latest
-    timeout-minutes: 90
+
     steps:
-      - uses: actions/checkout@v4
-
-      - name: Проверить секреты аккаунта Unity
-        env:
-          LOGIN: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
-          PASS: ${{ secrets.UNITY_PASSWORD }}
+      - name: Скачивание и распаковка проекта с Google Drive
         run: |
-          [ -n "$LOGIN" ] || { echo "::error::Нет секрета UNITY_USERNAME (почта аккаунта Unity)."; exit 1; }
-          [ -n "$PASS" ] || { echo "::error::Нет секрета UNITY_PASSWORD (пароль аккаунта Unity)."; exit 1; }
-
-      - name: Освободить место
-        run: sudo rm -rf /usr/share/dotnet /opt/ghc
-
-      - name: Скачать и распаковать проект
-        env:
-          FILE_ID: 1DJ9RcHWMFQlbzUDmkOmAR8nei5fIP6Dq
-        run: |
-          curl -fL -o source.zip "https://drive.google.com/file/d/1NIPRm-tn6Rlph4xncyAePyhdi3zf694C/view?usp=drivesdk"
-          unzip -tq source.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
-          unzip -q -o source.zip -d unpacked
-          VERSION_FILE=$(find unpacked -path '*/ProjectSettings/ProjectVersion.txt' -not -path '*/__MACOSX/*' -print -quit)
-          if [ -z "$VERSION_FILE" ]; then
-            echo "::error::В архиве нет проекта Unity (ProjectSettings/ProjectVersion.txt). Вот что внутри:"
-            unzip -l source.zip | head -60
+          pip install gdown
+          gdown --id 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
+          unzip -q project.zip -d extracted_project
+          
+          # Автоматический поиск корня Unity-проекта (папки, где лежит Assets)
+          PROJECT_DIR=$(find extracted_project -maxdepth 3 -type d -name "Assets" -exec dirname {} \; | head -n 1)
+          if [ -z "$PROJECT_DIR" ]; then
+            echo "Папка Assets не найдена! Проверьте структуру архива."
             exit 1
           fi
-          UNITY_VERSION=$(grep -oE '[0-9]+\.[0-9]+\.[0-9]+[abfp][0-9]+' "$VERSION_FILE" | head -1)
-          if [ -z "$UNITY_VERSION" ]; then
-            echo "::error::Не понял версию Unity. Содержимое ProjectVersion.txt:"
-            cat "$VERSION_FILE"
-            exit 1
-          fi
-          # в 2022.3.62f1 есть уязвимость, собираем на исправленной версии
-          if [ "$UNITY_VERSION" = "2022.3.62f1" ]; then
-            UNITY_VERSION=2022.3.62f3
-            echo "m_EditorVersion: $UNITY_VERSION" > "$VERSION_FILE"
-          fi
-          echo "Версия Unity: $UNITY_VERSION"
-          echo "UNITY_VERSION=$UNITY_VERSION" >> "$GITHUB_ENV"
-          mv "$(dirname "$(dirname "$VERSION_FILE")")" project
+          echo "PROJECT_PATH=$PROJECT_DIR" >> $GITHUB_ENV
+          echo "Найден проект в: $PROJECT_DIR"
 
-          if grep -rqs "class Builder" project/Assets && grep -rqs "static void Build()" project/Assets; then
-            echo "BUILD_METHOD=Builder.Build" >> "$GITHUB_ENV"
-          else
-            mkdir -p project/Assets/Editor
-            cat > project/Assets/Editor/CIBuild.cs <<'CS'
-          using System.Linq;
-          using UnityEditor;
-
-          public static class CIBuild {
-              public static void Build() {
-                  var scenes = EditorBuildSettings.scenes.Where(s => s.enabled).Select(s => s.path).ToArray();
-                  if (scenes.Length == 0)
-                      scenes = AssetDatabase.FindAssets("t:Scene", new[]{"Assets"})
-                          .Select(AssetDatabase.GUIDToAssetPath).ToArray();
-                  if (scenes.Length == 0) throw new System.Exception("No scenes in project");
-                  var report = BuildPipeline.BuildPlayer(scenes, "build/game.apk", BuildTarget.Android, BuildOptions.None);
-                  if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-                      throw new System.Exception("Build failed");
-              }
-          }
-          CS
-            echo "BUILD_METHOD=CIBuild.Build" >> "$GITHUB_ENV"
-          fi
-
-      - uses: buildalon/unity-setup@v3
+      - name: Сборка APK через GameCI
+        uses: game-ci/unity-builder@v4
+        env:
+          UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
+          UNITY_PASSWORD: ${{ secrets.UNITY_PASSWORD }}
         with:
-          version-file: 'None'
-          unity-version: ${{ env.UNITY_VERSION }}
-          build-targets: Android
+          projectPath: ${{ env.PROJECT_PATH }}
+          targetPlatform: Android
+          androidExportType: androidPackage # Сборка именно .apk (не .aab)
+          # Если в архиве нет ProjectSettings/ProjectVersion.txt, укажите версию вручную, например:
+          # unityVersion: 2022.3.20f1
 
-      - uses: buildalon/activate-unity-license@v3
+      - name: Загрузка готового APK в артефакты
+        uses: actions/upload-artifact@v4
         with:
-          license: personal
-          username: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
-          password: ${{ secrets.UNITY_PASSWORD }}
-
-      - uses: buildalon/unity-action@v4
-        with:
-          project-path: ${{ github.workspace }}/project
-          build-target: Android
-          log-name: Build
-          args: -quit -batchmode -nographics -executeMethod ${{ env.BUILD_METHOD }}
-
-      - uses: actions/upload-artifact@v4
-        with:
-          name: game-apk
-          path: project/**/*.apk
-          if-no-files-found: error
-
-      - uses: actions/upload-artifact@v4
-        if: failure()
-        with:
-          name: logs
-          path: project/**/*.log
+          name: horiton-blood-apk
+          path: build/Android/*.apk
