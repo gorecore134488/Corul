@@ -12,7 +12,7 @@ jobs:
         run: |
           pip install -q gdown
           gdown 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
-          unzip -q project.zip -d raw_files
+          python -m zipfile -e project.zip raw_files
 
       - name: Setup Unity Project
         shell: bash
@@ -35,7 +35,11 @@ jobs:
           EOF
 
           find raw_files -name "*.cs" | while read f; do
-            if grep -q "using UnityEditor" "$f"; then cp "$f" UnityProject/Assets/Editor/; else cp "$f" UnityProject/Assets/Scripts/; fi
+            if grep -q "using UnityEditor" "$f"; then
+              cp "$f" UnityProject/Assets/Editor/
+            else
+              cp "$f" UnityProject/Assets/Scripts/
+            fi
           done
           rm -rf project.zip raw_files
 
@@ -82,12 +86,16 @@ jobs:
                   PlayerSettings.companyName = "AutoBuild";
                   PlayerSettings.productName = "HoritonBlood";
                   PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.autobuild.horitonblood");
+                  PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
                   EditorUserBuildSettings.buildAppBundle = false;
 
-                  Directory.CreateDirectory("build/Android");
+                  string buildDir = Path.Combine(Directory.GetCurrentDirectory(), "build/Android");
+                  Directory.CreateDirectory(buildDir);
+                  string apkPath = Path.Combine(buildDir, "HoritonBlood.apk");
+
                   var report = BuildPipeline.BuildPlayer(new BuildPlayerOptions {
                       scenes = new[] { scenePath },
-                      locationPathName = "build/Android/HoritonBlood.apk",
+                      locationPathName = apkPath,
                       target = BuildTarget.Android,
                       options = BuildOptions.None
                   });
@@ -98,11 +106,11 @@ jobs:
           }
           EOF
 
-      - name: Install Unity & Android Module via PowerShell
+      - name: Install Unity & Full Android SDK via PowerShell
         shell: powershell
         run: |
           Install-Module -Name UnitySetup -Force -Scope CurrentUser
-          $installers = Find-UnitySetupInstaller -Version '2022.3.20f1' -Components 'Windows', 'Android'
+          $installers = Find-UnitySetupInstaller -Version '2022.3.20f1' -Components 'Windows', 'Android', 'Android-SDK-NDK-Tools', 'Android-OpenJDK'
           $installers | Install-UnitySetupInstance -InstallPath 'C:\Unity'
 
       - name: Build APK via Unity CLI
@@ -113,6 +121,7 @@ jobs:
         run: |
           "C:\Unity\Editor\Unity.exe" -batchmode -nographics -quit -username "%UNITY_EMAIL%" -password "%UNITY_PASSWORD%" -projectPath UnityProject -buildTarget Android -executeMethod UniversalAutoBuilder.BuildAndroidAPK -logFile build.log
           type build.log
+          "C:\Unity\Editor\Unity.exe" -batchmode -nographics -quit -returnlicense -username "%UNITY_EMAIL%" -password "%UNITY_PASSWORD%"
 
       - name: Upload APK
         uses: actions/upload-artifact@v4
