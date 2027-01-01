@@ -1,136 +1,20 @@
-name: Auto-Assemble & Build Unity APK
-
-on:
-  workflow_dispatch:
-
+name: Build APK
+on: [workflow_dispatch]
 jobs:
-  build-android:
+  build:
     runs-on: ubuntu-latest
-
     steps:
-      - name: Скачивание архива с Google Drive
+      - name: Download
         run: |
           pip install gdown
           gdown --id 1NIPRm-tn6Rlph4xncyAePyhdi3zf694C -O project.zip
           unzip -q project.zip -d raw_files
-
-      - name: Создание проекта и сортировка скриптов
+      - name: Setup
         run: |
-          mkdir -p UnityProject/Assets/Scripts
-          mkdir -p UnityProject/Assets/Editor
-          mkdir -p UnityProject/Assets/Scenes
-          mkdir -p UnityProject/ProjectSettings
-          mkdir -p UnityProject/Packages
-
-          # Версия Unity
+          mkdir -p UnityProject/Assets/Scripts UnityProject/ProjectSettings
           echo "m_EditorVersion: 2022.3.20f1" > UnityProject/ProjectSettings/ProjectVersion.txt
-
-          # Базовые пакеты (включая TextMeshPro и UI)
-          cat << 'EOF' > UnityProject/Packages/manifest.json
-          {
-            "dependencies": {
-              "com.unity.textmeshpro": "3.0.6",
-              "com.unity.ugui": "1.0.0",
-              "com.unity.modules.physics": "1.0.0",
-              "com.unity.modules.physics2d": "1.0.0",
-              "com.unity.modules.animation": "1.0.0",
-              "com.unity.modules.audio": "1.0.0",
-              "com.unity.modules.particlesystem": "1.0.0"
-            }
-          }
-          EOF
-
-          # Сортировка .cs файлов из архива
-          find raw_files -name "*.cs" | while read file; do
-            if grep -q "using UnityEditor" "$file"; then
-              cp "$file" UnityProject/Assets/Editor/
-            else
-              cp "$file" UnityProject/Assets/Scripts/
-            fi
-          done
-
-      - name: Генерация универсального C#-автосборщика сцены и APK
-        run: |
-          cat << 'EOF' > UnityProject/Assets/Editor/UniversalAutoBuilder.cs
-          using UnityEditor;
-          using UnityEditor.SceneManagement;
-          using UnityEngine;
-          using System;
-          using System.IO;
-          using System.Linq;
-          using System.Reflection;
-
-          public class UniversalAutoBuilder
-          {
-              public static void BuildAndroidAPK()
-              {
-                  // 1. Создаем новую пустую сцену
-                  var scene = EditorSceneManager.NewScene(NewSceneSetup.DefaultGameObjects, NewSceneMode.Single);
-
-                  // 2. Создаем базовый пол (Plane) с коллайдером для физики
-                  GameObject ground = GameObject.CreatePrimitive(PrimitiveType.Plane);
-                  ground.name = "Ground";
-                  ground.transform.position = Vector3.zero;
-                  ground.transform.localScale = new Vector3(10, 1, 10);
-
-                  // 3. Находим все пользовательские MonoBehaviour-скрипты в сборке Assembly-CSharp
-                  Assembly gameAssembly = AppDomain.CurrentDomain.GetAssemblies()
-                      .FirstOrDefault(a => a.GetName().Name == "Assembly-CSharp");
-
-                  if (gameAssembly != null)
-                  {
-                      var monoScripts = gameAssembly.GetTypes()
-                          .Where(t => t.IsClass && !t.IsAbstract && t.IsSubclassOf(typeof(MonoBehaviour)));
-
-                      foreach (var scriptType in monoScripts)
-                      {
-                          // Пропускаем скрипты, требующие специфических компонентов, если они не могут добавиться сами
-                          GameObject obj = new GameObject("Auto_" + scriptType.Name);
-                          try
-                          {
-                              obj.AddComponent(scriptType);
-                              Debug.Log("[AutoBuilder] Добавлен скрипт: " + scriptType.Name);
-                          }
-                          catch (Exception e)
-                          {
-                              Debug.LogWarning("[AutoBuilder] Не удалось повесить " + scriptType.Name + ": " + e.Message);
-                              UnityEngine.Object.DestroyImmediate(obj);
-                          }
-                      }
-                  }
-
-                  // 4. Сохраняем сцену
-                  string scenePath = "Assets/Scenes/MainScene.unity";
-                  EditorSceneManager.SaveScene(scene, scenePath);
-
-                  // 5. Настраиваем параметры Android
-                  PlayerSettings.companyName = "AutoBuildStudio";
-                  PlayerSettings.productName = "HoritonBlood";
-                  PlayerSettings.SetApplicationIdentifier(BuildTargetGroup.Android, "com.autobuild.horitonblood");
-                  PlayerSettings.Android.minSdkVersion = AndroidSdkVersions.AndroidApiLevel24;
-                  PlayerSettings.Android.targetSdkVersion = AndroidSdkVersions.AndroidApiLevel33;
-                  EditorUserBuildSettings.buildAppBundle = false; // Собираем именно .apk
-
-                  // 6. Запускаем сборку APK
-                  Directory.CreateDirectory("build/Android");
-                  BuildPlayerOptions buildOptions = new BuildPlayerOptions
-                  {
-                      scenes = new[] { scenePath },
-                      locationPathName = "build/Android/HoritonBlood.apk",
-                      target = BuildTarget.Android,
-                      options = BuildOptions.None
-                  };
-
-                  var report = BuildPipeline.BuildPlayer(buildOptions);
-                  if (report.summary.result != UnityEditor.Build.Reporting.BuildResult.Succeeded)
-                  {
-                      throw new Exception("Ошибка сборки APK: " + report.summary.result);
-                  }
-              }
-          }
-          EOF
-
-      - name: Запуск сборки через GameCI
+          find raw_files -name "*.cs" -exec cp {} UnityProject/Assets/Scripts/ \;
+      - name: Build
         uses: game-ci/unity-builder@v4
         env:
           UNITY_EMAIL: ${{ secrets.UNITY_EMAIL }}
@@ -139,10 +23,8 @@ jobs:
           projectPath: UnityProject
           targetPlatform: Android
           androidExportType: androidPackage
-          buildMethod: UniversalAutoBuilder.BuildAndroidAPK
-
-      - name: Загрузка готового APK в артефакты
+      - name: Upload
         uses: actions/upload-artifact@v4
         with:
-          name: horiton-blood-apk
+          name: app-apk
           path: build/Android/*.apk
