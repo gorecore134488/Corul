@@ -12,6 +12,14 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Проверить секреты аккаунта Unity
+        env:
+          LOGIN: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
+          PASS: ${{ secrets.UNITY_PASSWORD }}
+        run: |
+          [ -n "$LOGIN" ] || { echo "::error::Нет секрета UNITY_USERNAME (почта аккаунта Unity)."; exit 1; }
+          [ -n "$PASS" ] || { echo "::error::Нет секрета UNITY_PASSWORD (пароль аккаунта Unity)."; exit 1; }
+
       - name: Освободить место
         run: sudo rm -rf /usr/share/dotnet /opt/ghc
 
@@ -76,7 +84,7 @@ jobs:
       - uses: buildalon/activate-unity-license@v3
         with:
           license: personal
-          username: ${{ secrets.UNITY_USERNAME }}
+          username: ${{ secrets.UNITY_USERNAME || secrets.UNITY_EMAIL }}
           password: ${{ secrets.UNITY_PASSWORD }}
 
       - uses: buildalon/unity-action@v4
