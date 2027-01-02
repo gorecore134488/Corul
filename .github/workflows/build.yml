@@ -24,7 +24,7 @@ jobs:
 
       - name: Скачать и распаковать проект
         env:
-          FILE_ID: 1CX7LmviGfBCPfaQyXq0D2Uta6b2FCeBC
+          FILE_ID: 1hAbnvbT1aW8vfZVW_UMZARSl0GXg2zGz
         run: |
           curl -fL -o source.zip "https://drive.usercontent.google.com/download?id=$FILE_ID&export=download&confirm=t"
           unzip -tq source.zip || { echo "::error::Скачался не архив. Откройте доступ по ссылке для всех."; exit 1; }
